@@ -114,6 +114,22 @@ equipe. Esse fluxo cria o banco da empresa na mesma instancia PostgreSQL.
 Mantenha o PostgreSQL acessivel localmente; este fluxo nao exige abrir sua porta
 para a internet. Inclua o banco mestre e os bancos das empresas no backup.
 
+### Corrigir a senha nas URLs do ambiente
+
+Para esta instalacao local (`comanda_app`, porta 5432 e banco `comanda_master`),
+se o login com `psql` funcionar mas o Prisma retornar P1000, execute na pasta
+da Comanda:
+
+```bash
+bash scripts/configure-database-env.sh
+```
+
+Digite a mesma senha que funcionou no `psql`. O comando oculta a digitacao,
+codifica os caracteres especiais e atualiza somente `MASTER_DATABASE_URL` e
+`TENANT_DATABASE_URL_TEMPLATE` no `.env` desta instalacao. As demais variaveis
+sao preservadas, e uma copia anterior e salva em `.env.backup-<timestamp>` com
+permissoes restritas. O comando nao altera a senha do usuario no PostgreSQL.
+
 ## 4. Build e inicio de somente esta aplicacao
 
 Depois de conferir os recursos livres, compile e inicie somente a Comanda:
