@@ -33,17 +33,25 @@ type Order = {
   items: OrderItem[];
   table?: { name: string };
   code?: string | null;
+  paymentMethod?: string | null;
+  totalCents?: number | null;
+};
+
+const paymentLabels: Record<string, string> = {
+  DINHEIRO: "Dinheiro",
+  CARTAO: "Cartão",
+  PIX: "Pix",
 };
 
 function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { tableId: string } }) {
-  const { getCompanyHeaders } = useAuth();
+  const { user, getCompanyHeaders } = useAuth();
   const searchParams = useSearchParams();
-  const userId = searchParams.get("userId");
+  const userId = searchParams.get("userId") || user?.id;
 
   const [order, setOrder] = useState<Order | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [productId, setProductId] = useState("");
-  const [categories, setCategories] = useState<any[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [categoryId, setCategoryId] = useState("all");
   const [qty, setQty] = useState("1");
   const [note, setNote] = useState("");
@@ -57,6 +65,13 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
   const [addingItem, setAddingItem] = useState(false);
+  const [sendingToKitchen, setSendingToKitchen] = useState(false);
+  const [savingService, setSavingService] = useState(false);
+  const [requestingCheckout, setRequestingCheckout] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [closingOrder, setClosingOrder] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const busy = addingItem || canceling || sendingToKitchen || savingService || requestingCheckout || closingOrder;
 
   useEffect(() => {
     if (!toast) return;
@@ -81,9 +96,11 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
         body: JSON.stringify({ tableId: tid, userId: userId || undefined }),
       });
       if (!res.ok) throw new Error(await res.text());
-      setOrder(await res.json());
-    } catch (e: any) {
-      setError(e.message);
+      const data: Order = await res.json();
+      setOrder(data);
+      setPaymentMethod((current) => current || data.paymentMethod || "");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erro ao carregar a comanda");
     } finally {
       if (!silent) {
         setLoadingOrder(false);
@@ -107,8 +124,8 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
       if (data.length && (!productId || !data.some((p: Product) => p.id === productId))) {
         setProductId(data[0].id);
       }
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erro ao carregar produtos");
     } finally {
       setLoadingProducts(false);
     }
@@ -138,6 +155,31 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
       .catch((e) => console.error(e));
   }, [getCompanyHeaders]);
 
+  useEffect(() => {
+    const orderId = order?.id;
+    if (!orderId || busy || order.status === "CLOSED" || order.status === "CANCELED") return;
+    let canceled = false;
+    async function refreshOrder() {
+      try {
+        const response = await fetch(`/api/orders/${orderId}`, {
+          cache: "no-store",
+          headers: getCompanyHeaders(),
+        });
+        if (response.ok && !canceled) {
+          const updated: Order = await response.json();
+          if (!canceled) setOrder(updated);
+        }
+      } catch (error) {
+        console.error("Erro ao atualizar a comanda", error);
+      }
+    }
+    const interval = setInterval(refreshOrder, 4000);
+    return () => {
+      canceled = true;
+      clearInterval(interval);
+    };
+  }, [order?.id, order?.status, busy, getCompanyHeaders]);
+
   const subtotalCents = useMemo(() => {
     if (!order) return 0;
     return order.items
@@ -156,10 +198,13 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     if (!order) return false;
     return order.items.some((it) => it.sentToKitchenAt && !it.preparedAt && !it.canceledAt);
   }, [order]);
+  const hasActiveItems = Boolean(order?.items.some((item) => !item.canceledAt));
+  const canEdit = Boolean(order && ["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status));
+  const canClose = Boolean(order && ["OPEN", "SENT_TO_KITCHEN", "READY", "WAITING_PAYMENT"].includes(order.status));
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
-    if (!order) return;
+    if (!order || busy || !canEdit) return;
     const q = Number(qty);
     if (!productId || !Number.isInteger(q) || q <= 0) {
       setToast("Escolha um produto e uma quantidade válida");
@@ -178,8 +223,8 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
       if (tableId) await loadOrder(tableId, true);
       const productName = products.find((p) => p.id === productId)?.name;
       setToast(productName ? `${productName} adicionado!` : "Item adicionado!");
-    } catch (e: any) {
-      setToast(e.message);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Erro ao adicionar item");
     } finally {
       setAddingItem(false);
     }
@@ -210,16 +255,17 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
       if (!res.ok) throw new Error(await res.text());
       if (tableId) await loadOrder(tableId, true);
       closeCancelModal();
-    } catch (e: any) {
-      setCancelError(e.message);
+    } catch (e) {
+      setCancelError(e instanceof Error ? e.message : "Erro ao cancelar item");
       setCanceling(false);
     }
   }
 
   async function toggleService() {
-    if (!order) return;
+    if (!order || busy) return;
     const nextEnabled = !order.serviceEnabled;
     const prevOrder = order;
+    setSavingService(true);
     setOrder({ ...order, serviceEnabled: nextEnabled });
     try {
       const res = await fetch(`/api/orders/${order.id}/service`, {
@@ -228,39 +274,68 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
         body: JSON.stringify({ enabled: nextEnabled }),
       });
       if (!res.ok) throw new Error(await res.text());
-    } catch (e: any) {
+    } catch (e) {
       setOrder(prevOrder);
-      setToast(e.message);
+      setToast(e instanceof Error ? e.message : "Erro ao atualizar a taxa de serviço");
+    } finally {
+      setSavingService(false);
     }
   }
 
   async function sendToKitchen() {
-    if (!order || order.items.filter((it) => !it.canceledAt).length === 0) {
+    if (busy || !canEdit) return;
+    if (!order || !hasActiveItems) {
       setToast("Adicione itens antes de enviar!");
       return;
     }
     try {
+      setSendingToKitchen(true);
       const res = await fetch(`/api/orders/${order.id}/kitchen`, { method: "POST", headers: getCompanyHeaders() });
       if (!res.ok) throw new Error(await res.text());
       if (tableId) await loadOrder(tableId, true);
       setToast("Pedido enviado para a cozinha!");
-    } catch (e: any) {
-      setToast(e.message);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Erro ao enviar para a cozinha");
+    } finally {
+      setSendingToKitchen(false);
+    }
+  }
+
+  async function finishOrder() {
+    if (!order || busy || !canClose || !hasActiveItems || !paymentMethod || hasPendingKitchen) return;
+    setClosingOrder(true);
+    setCloseError(null);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/close`, {
+        method: "POST",
+        headers: getCompanyHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ paymentMethod }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setOrder(data.closed);
+    } catch (error) {
+      setCloseError(error instanceof Error ? error.message : "Erro ao fechar a comanda");
+    } finally {
+      setClosingOrder(false);
     }
   }
 
   async function requestCheckout() {
-    if (!order || order.items.filter((it) => !it.canceledAt).length === 0) {
-      setToast("Adicione itens antes de fechar!");
-      return;
-    }
+    if (!order || busy || !canEdit || !hasActiveItems || hasPendingKitchen) return;
+    setRequestingCheckout(true);
+    setCloseError(null);
     try {
-      const res = await fetch(`/api/orders/${order.id}/checkout`, { method: "POST", headers: getCompanyHeaders() });
-      if (!res.ok) throw new Error(await res.text());
-      setToast("Pedido enviado para o caixa!");
+      const response = await fetch(`/api/orders/${order.id}/checkout`, {
+        method: "POST",
+        headers: getCompanyHeaders(),
+      });
+      if (!response.ok) throw new Error(await response.text());
       window.location.href = "/garcom";
-    } catch (e: any) {
-      setToast(e.message);
+    } catch (error) {
+      setCloseError(error instanceof Error ? error.message : "Erro ao enviar a comanda para o caixa");
+    } finally {
+      setRequestingCheckout(false);
     }
   }
 
@@ -293,10 +368,38 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   const headerName = order.table?.name || tableId || "";
   const displayTitle = headerName.toLowerCase().startsWith("mesa") ? headerName : `Mesa ${headerName}`;
 
+  if (order.status === "CLOSED") {
+    return (
+      <>
+        <Navbar />
+        <main className="page page-narrow">
+          <h1 className="page-title">Comanda fechada</h1>
+          <p className="page-subtitle">{headerName} · Comanda {order.code}</p>
+          <div className="card card-strong stack" role="status">
+            <div className="row-between">
+              <span>Total pago</span>
+              <strong>R$ {money(order.totalCents ?? totalCents)}</strong>
+            </div>
+            <div className="row-between">
+              <span>Forma de pagamento</span>
+              <strong>{paymentLabels[order.paymentMethod || ""] || order.paymentMethod}</strong>
+            </div>
+          </div>
+          <div className="row section">
+            <a href="/garcom" className="btn btn-success">Voltar para mesas</a>
+            <a href={`/print/order?orderId=${order.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
+              Ver cupom
+            </a>
+          </div>
+        </main>
+      </>
+    );
+  }
+
   return (
     <>
       <Navbar />
-        {toast && <div className="toast toast-center">{toast}</div>}
+      {toast && <div className="toast toast-center">{toast}</div>}
       {cancelItemId && (
         <div className="modal-backdrop" onClick={closeCancelModal}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -346,56 +449,60 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
         <a href="/garcom" className="back-link">&lt;- Voltar para mesas</a>
         <h1 className="page-title">{displayTitle}</h1>
         {order?.code ? <div className="muted">Código do pedido: {order.code}</div> : null}
-        <p className="page-subtitle">Envie para a cozinha e feche quando estiver pronto.</p>
+        <p className="page-subtitle">Feche a comanda por aqui ou envie para o caixa.</p>
 
-        <form onSubmit={addItem} className="card stack">
-          <div className="field">
-            <label className="label">Categoria</label>
-            <select
-              value={categoryId}
-              onChange={(e) => {
-                const next = e.target.value;
-                setCategoryId(next);
-                loadProducts(next);
-              }}
-              className="select"
-            >
-              <option value="all">Todas</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label className="label">Produto</label>
-            <select value={productId} onChange={(e) => setProductId(e.target.value)} className="select">
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} - R$ {money(p.priceCents)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="row">
-            <div className="field" style={{ flex: 1 }}>
-              <label className="label">Quantidade</label>
-              <input value={qty} onChange={(e) => setQty(e.target.value)} className="input" />
+        {canEdit && (
+          <form onSubmit={addItem} className="card stack">
+            <div className="field">
+              <label className="label" htmlFor="item-category">Categoria</label>
+              <select
+                id="item-category"
+                value={categoryId}
+                disabled={busy}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setCategoryId(next);
+                  loadProducts(next);
+                }}
+                className="select"
+              >
+                <option value="all">Todas</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            <div className="field" style={{ flex: 2 }}>
-              <label className="label">Observação</label>
-              <input value={note} onChange={(e) => setNote(e.target.value)} className="input" />
+            <div className="field">
+              <label className="label" htmlFor="item-product">Produto</label>
+              <select id="item-product" value={productId} onChange={(e) => setProductId(e.target.value)} className="select" disabled={busy}>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} - R$ {money(p.priceCents)}
+                  </option>
+                ))}
+              </select>
             </div>
-          </div>
-          <button className="btn btn-success" disabled={addingItem}>
-            {addingItem ? "Adicionando..." : "Adicionar item"}
-          </button>
-        </form>
+            <div className="row">
+              <div className="field" style={{ flex: 1 }}>
+                <label className="label" htmlFor="item-qty">Quantidade</label>
+                <input id="item-qty" type="number" min="1" step="1" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className="input" disabled={busy} />
+              </div>
+              <div className="field" style={{ flex: 2 }}>
+                <label className="label" htmlFor="item-note">Observação</label>
+                <input id="item-note" value={note} onChange={(e) => setNote(e.target.value)} className="input" disabled={busy} />
+              </div>
+            </div>
+            <button className="btn btn-success" disabled={busy || !products.length}>
+              {addingItem ? "Adicionando..." : "Adicionar item"}
+            </button>
+          </form>
+        )}
 
         <div className="card section">
           <label className="row">
-            <input type="checkbox" checked={order.serviceEnabled} onChange={toggleService} />
+            <input type="checkbox" checked={order.serviceEnabled} onChange={toggleService} disabled={busy || !canClose} />
             <span>Incluir taxa de serviço (10%)</span>
           </label>
         </div>
@@ -410,7 +517,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
             <div className="stack">
               {order.items.map((it) => {
                 const isCanceled = Boolean(it.canceledAt);
-                const canCancel = !isCanceled && !it.preparedAt;
+                const canCancel = canEdit && !isCanceled && !it.preparedAt;
                 return (
                   <div key={it.id} className="card list-item">
                     <div>
@@ -431,7 +538,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
                       <div className="muted">R$ {money(it.qty * it.product.priceCents)}</div>
                     </div>
                     {canCancel ? (
-                      <button onClick={() => openCancelModal(it.id)} className="btn btn-danger">
+                      <button onClick={() => openCancelModal(it.id)} className="btn btn-danger" disabled={busy}>
                         Cancelar
                       </button>
                     ) : null}
@@ -457,26 +564,57 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
             <span>Total</span>
             <strong>R$ {money(totalCents)}</strong>
           </div>
+          <div className="field" style={{ marginTop: 20 }}>
+            <label className="label" htmlFor="payment-method">Forma de pagamento</label>
+            <select
+              id="payment-method"
+              className="select"
+              value={paymentMethod}
+              disabled={busy || !canClose}
+              onChange={(event) => {
+                setPaymentMethod(event.target.value);
+                setCloseError(null);
+              }}
+            >
+              <option value="">Selecione a forma de pagamento</option>
+              {Object.entries(paymentLabels).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
+        {closeError && <div className="card card-soft section" role="alert">{closeError}</div>}
+        {order.status === "WAITING_PAYMENT" && <p className="muted">Esta comanda está no caixa e também pode ser fechada pelo garçom.</p>}
+        {order.status === "CANCELED" && <p role="status">Esta comanda foi cancelada. Volte para as mesas para continuar.</p>}
+        {hasPendingKitchen && <p className="muted">Aguarde a cozinha finalizar os itens enviados para fechar a comanda.</p>}
         <div className="row" style={{ marginTop: 8, alignItems: "stretch" }}>
+          {canEdit && (
+            <button
+              onClick={sendToKitchen}
+              className="btn btn-secondary"
+              disabled={
+                busy || !hasActiveItems
+              }
+            >
+              {sendingToKitchen ? "Enviando..." : "Enviar para cozinha"}
+            </button>
+          )}
+          {canEdit && (
+            <button
+              onClick={requestCheckout}
+              className="btn btn-ghost"
+              disabled={busy || !hasActiveItems || hasPendingKitchen}
+            >
+              {requestingCheckout ? "Enviando..." : "Enviar para caixa"}
+            </button>
+          )}
           <button
-            onClick={sendToKitchen}
-            className="btn btn-secondary"
-            disabled={
-              !order ||
-              order.items.filter((it) => !it.canceledAt).length === 0 ||
-              !["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status)
-            }
-          >
-            Enviar para cozinha
-          </button>
-          <button
-            onClick={requestCheckout}
+            onClick={finishOrder}
             className="btn btn-success"
-            disabled={!order || order.items.filter((it) => !it.canceledAt).length === 0 || hasPendingKitchen}
+            disabled={busy || !canClose || !hasActiveItems || !paymentMethod || hasPendingKitchen}
           >
-            Fechar pedido
+            {closingOrder ? "Fechando..." : "Fechar comanda"}
           </button>
         </div>
       </main>

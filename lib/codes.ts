@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
-type TenantPrisma = PrismaClient;
+type TenantPrisma = Pick<PrismaClient, "product" | "order">;
 
 async function isCodeTaken(db: TenantPrisma, model: "product" | "order", code: string) {
   if (model === "product") {

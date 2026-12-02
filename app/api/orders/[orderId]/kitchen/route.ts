@@ -6,38 +6,43 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
 
   const { orderId } = await params;
 
-  const order = await ctx.tenant.order.findUnique({
-    where: { id: orderId },
-  });
+  return ctx.tenant.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
 
-  if (!order) {
-    return new Response("Pedido nao encontrado", { status: 404 });
-  }
-
-  if (!["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status)) {
-    return new Response("Pedido nao pode ser enviado para a cozinha", { status: 400 });
-  }
-
-  const updatedItems = await ctx.tenant.orderItem.updateMany({
-    where: { orderId, sentToKitchenAt: null, canceledAt: null },
-    data: { sentToKitchenAt: new Date(), preparedAt: null },
-  });
-
-  if (updatedItems.count === 0) {
-    return new Response("Nenhum item novo para enviar", { status: 400 });
-  }
-
-  if (order.status !== "SENT_TO_KITCHEN") {
-    await ctx.tenant.order.update({
+    const order = await tx.order.findUnique({
       where: { id: orderId },
-      data: { status: "SENT_TO_KITCHEN" },
     });
-  }
 
-  const updated = await ctx.tenant.order.findUnique({
-    where: { id: orderId },
-    include: { items: true },
+    if (!order) {
+      return new Response("Pedido nao encontrado", { status: 404 });
+    }
+
+    if (!["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status)) {
+      return new Response("Pedido nao pode ser enviado para a cozinha", { status: 400 });
+    }
+
+    const updatedItems = await tx.orderItem.updateMany({
+      where: { orderId, sentToKitchenAt: null, canceledAt: null },
+      data: { sentToKitchenAt: new Date(), preparedAt: null },
+    });
+
+    if (updatedItems.count === 0) {
+      return new Response("Nenhum item novo para enviar", { status: 400 });
+    }
+
+    if (order.status !== "SENT_TO_KITCHEN") {
+      await tx.order.update({
+        where: { id: orderId },
+        data: { status: "SENT_TO_KITCHEN" },
+      });
+    }
+
+    const updated = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+
+    return Response.json(updated);
   });
 
-  return Response.json(updated);
 }

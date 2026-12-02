@@ -19,7 +19,7 @@ export async function GET(req: Request) {
       include: {
         orders: {
           where: {
-            status: { in: ["SENT_TO_KITCHEN", "READY", "WAITING_PAYMENT"] },
+            status: { in: ["OPEN", "SENT_TO_KITCHEN", "READY", "WAITING_PAYMENT"] },
             closedAt: null,
           },
           include: {
@@ -34,6 +34,9 @@ export async function GET(req: Request) {
       const activeOrder =
         table.orders.find((order) => order.status === "WAITING_PAYMENT") ||
         table.orders.find((order) => {
+          if (order.status === "OPEN") {
+            return order.items.some((item) => !item.canceledAt);
+          }
           if (order.status === "READY") {
             return order.items.some((item) => item.preparedAt && !item.canceledAt);
           }
@@ -51,7 +54,7 @@ export async function GET(req: Request) {
       };
     });
     return Response.json(payload);
-  } catch (error: any) {
+  } catch (error) {
     console.error("Erro em GET /api/tables:", error);
     return new Response(JSON.stringify({ error: "Erro ao carregar tabelas" }), {
       status: 500,
@@ -79,7 +82,7 @@ export async function POST(req: Request) {
     });
 
     return Response.json(table);
-  } catch (error: any) {
+  } catch (error) {
     console.error("Erro em POST /api/tables:", error);
     return new Response(JSON.stringify({ error: "Erro ao criar tabela" }), {
       status: 500,

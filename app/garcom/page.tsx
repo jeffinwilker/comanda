@@ -16,10 +16,10 @@ function GarcomPageContent() {
   const [tables, setTables] = useState<Table[]>([]);
   const [loading, setLoading] = useState(true);
   const statusLabels: Record<string, { label: string; className: string }> = {
-    OPEN: { label: "Em preparação", className: "badge-warning" },
+    OPEN: { label: "Em aberto", className: "badge-warning" },
     SENT_TO_KITCHEN: { label: "Em preparação", className: "badge-warning" },
     READY: { label: "Pronto", className: "badge-info" },
-    WAITING_PAYMENT: { label: "No caixa", className: "badge-neutral" },
+    WAITING_PAYMENT: { label: "Aguardando pagamento", className: "badge-neutral" },
   };
 
   useEffect(() => {
@@ -80,7 +80,7 @@ function GarcomPageContent() {
                   <span className="badge badge-success tile-badge">Livre</span>
                 )}
               </div>
-              <div className="tile-meta">Abrir comanda</div>
+              <div className="tile-meta">{t.activeOrder ? "Ver comanda" : "Abrir comanda"}</div>
             </a>
           ))}
         </div>
