@@ -1,10 +1,11 @@
 ﻿"use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/app/navbar";
 import { ProtectedRoute } from "@/app/protected-route";
 import { useAuth } from "@/app/auth-context";
+import menuStyles from "./order-menu.module.css";
 
 type Product = {
   id: string;
@@ -43,6 +44,10 @@ const paymentLabels: Record<string, string> = {
   PIX: "Pix",
 };
 
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { tableId: string } }) {
   const { user, getCompanyHeaders } = useAuth();
   const searchParams = useSearchParams();
@@ -51,10 +56,15 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   const [order, setOrder] = useState<Order | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [productId, setProductId] = useState("");
+  const [productQuery, setProductQuery] = useState("");
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [categoryId, setCategoryId] = useState("all");
   const [qty, setQty] = useState("1");
   const [note, setNote] = useState("");
+  const [addItemError, setAddItemError] = useState<string | null>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuDialog = useRef<HTMLDialogElement>(null);
+  const menuResults = useRef<HTMLDivElement>(null);
   const [tableId, setTableId] = useState<string | null>(null);
   const [loadingOrder, setLoadingOrder] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(true);
@@ -108,22 +118,12 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     }
   }
 
-  async function loadProducts(selectedCategoryId?: string) {
+  async function loadProducts() {
     setLoadingProducts(true);
     try {
-      const filter = selectedCategoryId ?? categoryId;
-      const params = new URLSearchParams();
-      params.set("available", "1");
-      if (filter && filter !== "all") {
-        params.set("categoryId", filter);
-      }
-      const res = await fetch(`/api/products?${params.toString()}`, { cache: "no-store", headers: getCompanyHeaders() });
+      const res = await fetch("/api/products?available=1", { cache: "no-store", headers: getCompanyHeaders() });
       if (!res.ok) throw new Error("Erro ao carregar produtos");
-      const data = await res.json();
-      setProducts(data);
-      if (data.length && (!productId || !data.some((p: Product) => p.id === productId))) {
-        setProductId(data[0].id);
-      }
+      setProducts(await res.json());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao carregar produtos");
     } finally {
@@ -202,29 +202,51 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   const canEdit = Boolean(order && ["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status));
   const canClose = Boolean(order && ["OPEN", "SENT_TO_KITCHEN", "READY", "WAITING_PAYMENT"].includes(order.status));
 
-  async function addItem(e: React.FormEvent) {
-    e.preventDefault();
-    if (!order || busy || !canEdit) return;
-    const q = Number(qty);
-    if (!productId || !Number.isInteger(q) || q <= 0) {
-      setToast("Escolha um produto e uma quantidade válida");
-      return;
-    }
+  const visibleProducts = useMemo(() => {
+    const terms = normalizeSearch(productQuery).match(/\S+/g) ?? [];
+    return products.filter((product) => {
+      if (categoryId !== "all" && product.categoryId !== categoryId) return false;
+      const name = normalizeSearch(product.name);
+      return terms.every((term) => name.includes(term));
+    });
+  }, [products, categoryId, productQuery]);
+  const selectedProduct = visibleProducts.find((product) => product.id === productId);
+
+  useEffect(() => {
+    menuResults.current?.scrollTo(0, 0);
+  }, [categoryId, productQuery]);
+
+  function openItemMenu() {
+    setProductId("");
+    setProductQuery("");
+    setCategoryId("all");
+    setQty("1");
+    setNote("");
+    setAddItemError(null);
+    menuDialog.current?.showModal();
+    menuResults.current?.scrollTo(0, 0);
+  }
+
+  async function addItem(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!order || busy || !canEdit || !selectedProduct) return;
+    const quantity = Number(qty);
+    if (!Number.isInteger(quantity) || quantity < 1) return;
+
     try {
       setAddingItem(true);
+      setAddItemError(null);
       const res = await fetch(`/api/orders/${order.id}/items`, {
         method: "POST",
         headers: getCompanyHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ productId, qty: q, note: note.trim() || null }),
+        body: JSON.stringify({ productId: selectedProduct.id, qty: quantity, note: note.trim() || null }),
       });
-      if (!res.ok) throw new Error(await res.text());
-      setQty("1");
-      setNote("");
+      if (!res.ok) throw new Error((await res.text()) || "Erro ao adicionar item");
       if (tableId) await loadOrder(tableId, true);
-      const productName = products.find((p) => p.id === productId)?.name;
-      setToast(productName ? `${productName} adicionado!` : "Item adicionado!");
+      menuDialog.current?.close();
+      setToast(`${selectedProduct.name} adicionado!`);
     } catch (e) {
-      setToast(e instanceof Error ? e.message : "Erro ao adicionar item");
+      setAddItemError(e instanceof Error ? e.message : "Erro ao adicionar item");
     } finally {
       setAddingItem(false);
     }
@@ -399,7 +421,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   return (
     <>
       <Navbar />
-      {toast && <div className="toast toast-center">{toast}</div>}
+      {toast && <div className="toast toast-center" role="status">{toast}</div>}
       {cancelItemId && (
         <div className="modal-backdrop" onClick={closeCancelModal}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -445,60 +467,11 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
           </div>
         </div>
       )}
-      <main className="page page-narrow">
+      <main className={`page page-narrow${canEdit ? ` ${menuStyles.withFab}` : ""}`}>
         <a href="/garcom" className="back-link">&lt;- Voltar para mesas</a>
         <h1 className="page-title">{displayTitle}</h1>
         {order?.code ? <div className="muted">Código do pedido: {order.code}</div> : null}
         <p className="page-subtitle">Feche a comanda por aqui ou envie para o caixa.</p>
-
-        {canEdit && (
-          <form onSubmit={addItem} className="card stack">
-            <div className="field">
-              <label className="label" htmlFor="item-category">Categoria</label>
-              <select
-                id="item-category"
-                value={categoryId}
-                disabled={busy}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setCategoryId(next);
-                  loadProducts(next);
-                }}
-                className="select"
-              >
-                <option value="all">Todas</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="item-product">Produto</label>
-              <select id="item-product" value={productId} onChange={(e) => setProductId(e.target.value)} className="select" disabled={busy}>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} - R$ {money(p.priceCents)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="row">
-              <div className="field" style={{ flex: 1 }}>
-                <label className="label" htmlFor="item-qty">Quantidade</label>
-                <input id="item-qty" type="number" min="1" step="1" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className="input" disabled={busy} />
-              </div>
-              <div className="field" style={{ flex: 2 }}>
-                <label className="label" htmlFor="item-note">Observação</label>
-                <input id="item-note" value={note} onChange={(e) => setNote(e.target.value)} className="input" disabled={busy} />
-              </div>
-            </div>
-            <button className="btn btn-success" disabled={busy || !products.length}>
-              {addingItem ? "Adicionando..." : "Adicionar item"}
-            </button>
-          </form>
-        )}
 
         <div className="card section">
           <label className="row">
@@ -618,6 +591,136 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
           </button>
         </div>
       </main>
+      {canEdit && (
+        <>
+          <button
+            type="button"
+            ref={menuButton}
+            className={`btn btn-success ${menuStyles.fab}`}
+            aria-haspopup="dialog"
+            aria-controls="order-menu"
+            disabled={busy && !addingItem}
+            onClick={openItemMenu}
+          >
+            <span className={menuStyles.plus} aria-hidden="true">+</span>
+            Adicionar item
+          </button>
+          <dialog
+            id="order-menu"
+            ref={menuDialog}
+            className={menuStyles.dialog}
+            aria-labelledby="order-menu-title"
+            onClose={() => menuButton.current?.focus({ preventScroll: true })}
+            onCancel={(event) => {
+              if (addingItem) event.preventDefault();
+            }}
+          >
+            <form className={menuStyles.form} onSubmit={addItem}>
+              <div className={menuStyles.header}>
+                <h2 id="order-menu-title">Cardápio</h2>
+                <button type="button" className="btn btn-ghost" disabled={addingItem} onClick={() => menuDialog.current?.close()}>
+                  Fechar
+                </button>
+              </div>
+
+              <div className={menuStyles.filters}>
+                <div className="field">
+                  <label className="label" htmlFor="item-search">Buscar produto</label>
+                  <input
+                    id="item-search"
+                    type="search"
+                    className="input"
+                    placeholder="Nome do produto"
+                    value={productQuery}
+                    disabled={busy}
+                    onChange={(event) => setProductQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.preventDefault();
+                    }}
+                  />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="item-category">Categoria</label>
+                  <select
+                    id="item-category"
+                    className="select"
+                    value={categoryId}
+                    disabled={busy}
+                    onChange={(event) => setCategoryId(event.target.value)}
+                  >
+                    <option value="all">Todas</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div ref={menuResults} className={menuStyles.results}>
+                {visibleProducts.length ? (
+                  <fieldset className={menuStyles.grid} disabled={busy}>
+                    <legend className="sr-only">Produtos do cardápio</legend>
+                    {visibleProducts.map((product) => (
+                      <label key={product.id} className={menuStyles.product}>
+                        <span className={menuStyles.productDetails}>
+                          <strong>{product.name}</strong>
+                          <span className="muted">R$ {money(product.priceCents)}</span>
+                        </span>
+                        <input
+                          type="radio"
+                          name="menu-product"
+                          value={product.id}
+                          checked={product.id === selectedProduct?.id}
+                          onChange={() => {
+                            setProductId(product.id);
+                            setAddItemError(null);
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : (
+                  <p className={`muted ${menuStyles.empty}`} role="status">
+                    {products.length ? "Nenhum produto encontrado." : "Nenhum produto disponível no cardápio."}
+                  </p>
+                )}
+              </div>
+
+              <div className={menuStyles.details}>
+                <div className="field">
+                  <label className="label" htmlFor="item-qty">Quantidade</label>
+                  <input
+                    id="item-qty"
+                    type="number"
+                    min="1"
+                    step="1"
+                    inputMode="numeric"
+                    className="input"
+                    required
+                    value={qty}
+                    disabled={busy}
+                    onChange={(event) => setQty(event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="item-note">Observação</label>
+                  <input
+                    id="item-note"
+                    className="input"
+                    value={note}
+                    disabled={busy}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                </div>
+              </div>
+              {addItemError && <p className={menuStyles.error} role="alert">{addItemError}</p>}
+              <button type="submit" className={`btn btn-success ${menuStyles.confirm}`} disabled={busy || !selectedProduct}>
+                {addingItem ? "Adicionando..." : "Adicionar item"}
+              </button>
+            </form>
+          </dialog>
+        </>
+      )}
     </>
   );
 }
