@@ -1,0 +1,87 @@
+{
+  "name": "Espetinho do Jardim",
+  "source": "Duas fotos do cardápio fornecidas pelo proprietário",
+  "excluded": [
+    "Drinks: a foto informa apenas a partir de R$ 10,00; cadastro adiado pelo proprietário."
+  ],
+  "categories": [
+    {
+      "name": "Espetinhos",
+      "items": [
+        { "name": "Carne bovina", "priceCents": 800 },
+        { "name": "Carne c/ bacon", "priceCents": 900 },
+        { "name": "Coração de boi", "priceCents": 800 },
+        { "name": "Maminha", "priceCents": 1000 },
+        { "name": "Cupim", "priceCents": 1000 },
+        { "name": "Frango (peito)", "priceCents": 800 },
+        { "name": "Coxinha da asa", "priceCents": 800 },
+        { "name": "Coração de frango", "priceCents": 800 },
+        { "name": "Asinha de frango", "priceCents": 800 },
+        { "name": "Carne suína", "priceCents": 800 },
+        { "name": "Espetinho de tripa", "priceCents": 800 },
+        { "name": "Suíno c/ bacon", "priceCents": 900 },
+        { "name": "Linguiça", "priceCents": 900 },
+        { "name": "Queijo c/ melaço", "priceCents": 900 },
+        { "name": "Pão de alho", "priceCents": 600 }
+      ]
+    },
+    {
+      "name": "Porções",
+      "items": [
+        { "name": "Baião grande", "priceCents": 1600 },
+        { "name": "Baião pequeno", "priceCents": 800 },
+        { "name": "Arroz grande", "priceCents": 1500 },
+        { "name": "Arroz pequeno", "priceCents": 800 },
+        { "name": "Feijão verde (cremoso)", "priceCents": 2000 },
+        { "name": "Batata frita", "priceCents": 1600 },
+        { "name": "Batata frita c/ calabresa", "priceCents": 2200 },
+        { "name": "Macaxeira frita", "priceCents": 1800 },
+        { "name": "Torresmo mineiro", "priceCents": 2000 },
+        { "name": "Pastel", "priceCents": 1500 },
+        { "name": "Bolinha", "priceCents": 1500 }
+      ]
+    },
+    {
+      "name": "Refrigerantes",
+      "items": [
+        { "name": "Refrigerante lata", "priceCents": 600 },
+        { "name": "Refrigerante 600 ml", "priceCents": 800 },
+        { "name": "Refrigerante 1 litro", "priceCents": 1000 },
+        { "name": "Refrigerante 2 litros", "priceCents": 1500 }
+      ]
+    },
+    {
+      "name": "Cervejas",
+      "items": [
+        { "name": "Cerveja lata (Brahma, Skol, Itaipava)", "priceCents": 600 },
+        { "name": "Cerveja 300 ml", "priceCents": 600 },
+        { "name": "Cerveja 600 ml", "priceCents": 1200 },
+        { "name": "Heineken e Estella (600 ml)", "priceCents": 1700 },
+        { "name": "Cerveja long neck", "priceCents": 1000 }
+      ]
+    },
+    {
+      "name": "Sucos",
+      "items": [
+        { "name": "Suco copo", "priceCents": 800 },
+        { "name": "Suco jarra", "priceCents": 1600 }
+      ]
+    },
+    {
+      "name": "Doses",
+      "items": [
+        { "name": "Ypioca Prata", "priceCents": 300 },
+        { "name": "Terça Ypioca Prata", "priceCents": 700 },
+        { "name": "Ypioca Emp. Ouro", "priceCents": 600 },
+        { "name": "Terça Ypioca Emp. Ouro", "priceCents": 1500 },
+        { "name": "Ypioca 150 anos", "priceCents": 1200 },
+        { "name": "Terça Ypioca 150 anos", "priceCents": 3000 },
+        { "name": "Black White", "priceCents": 900 },
+        { "name": "Red Label", "priceCents": 1200 },
+        { "name": "Old Par 12 anos", "priceCents": 1500 },
+        { "name": "Campari", "priceCents": 800 },
+        { "name": "Rum Montila", "priceCents": 600 }
+      ]
+    }
+  ]
+}

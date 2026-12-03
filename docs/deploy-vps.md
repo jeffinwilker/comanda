@@ -192,3 +192,29 @@ Referencias: [arquivo de processos do PM2](https://pm2.keymetrics.io/docs/usage/
 [persistencia do PM2](https://pm2.keymetrics.io/docs/usage/startup/),
 [self-hosting do Next.js](https://nextjs.org/docs/app/guides/self-hosting) e
 [privilegios de roles do PostgreSQL](https://www.postgresql.org/docs/current/sql-createrole.html).
+
+## Importar o cardapio do Espetinho do Jardim
+
+O arquivo `scripts/data/espetinho-do-jardim.json` contem os 48 itens com preco
+definido nas fotos: Espetinhos, Porcoes, Refrigerantes, Cervejas, Sucos e Doses.
+As marcas agrupadas na mesma linha da foto permanecem no mesmo produto. Os
+drinks de preco variavel ficaram para cadastro posterior, conforme solicitado.
+
+Na VPS, dentro da pasta da Comanda, confira a previa para a empresa `0001`:
+
+```bash
+node --env-file=.env scripts/import-menu.mjs --company 0001 --stock 10
+```
+
+Para cadastrar no banco da empresa:
+
+```bash
+node --env-file=.env scripts/import-menu.mjs --company 0001 --stock 10 --apply
+```
+
+O importador identifica a empresa no banco mestre, confere a identidade do banco
+da empresa e grava em uma unica transacao. Cada produto novo recebe 10 unidades.
+Produtos ja existentes sao preservados, inclusive o estoque e o preco atuais;
+repetir o comando nao cria outra copia nem repoe unidades ja vendidas. A importacao
+nao altera usuarios, mesas, pedidos ou as outras empresas. Basta atualizar o painel
+para visualizar os produtos; a importacao nao exige reinicio do PM2 nem novo build.
