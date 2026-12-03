@@ -1,0 +1,60 @@
+.filters {
+  display: grid;
+  gap: 1rem;
+}
+
+.periods,
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.periods button {
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+}
+
+.periods button[aria-pressed="true"] {
+  border-color: var(--primary-2);
+  background: var(--surface-3);
+}
+
+.dates {
+  display: grid;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.dates input {
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.range {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.metric {
+  padding: 0.875rem;
+}
+
+.metric dd {
+  margin-top: 0.25rem;
+  font-size: clamp(1.125rem, 4vw, 1.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 540px) {
+  .periods,
+  .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .dates {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+}

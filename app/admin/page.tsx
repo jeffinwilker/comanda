@@ -1,6 +1,7 @@
 ﻿"use client";
 import { Navbar } from "@/app/navbar";
 import { ProtectedRoute } from "@/app/protected-route";
+import { getMonthRange, getPresetRange, type DateRange } from "@/lib/date-range";
 import { useState, useEffect } from "react";
 import {
   LineChart,
@@ -15,8 +16,6 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-
-type DateRange = { start: string; end: string };
 
 function buildCompanyHeaders(extra: HeadersInit = {}) {
   const headers = new Headers(extra);
@@ -38,52 +37,6 @@ function buildCompanyHeaders(extra: HeadersInit = {}) {
 
 function authFetch(input: RequestInfo | URL, init: RequestInit = {}) {
   return fetch(input, { ...init, headers: buildCompanyHeaders(init.headers || {}) });
-}
-
-function formatDateInput(date: Date) {
-  const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const dd = String(date.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function getMonthRange(year: number, month: number): DateRange {
-  const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const end = new Date(year, month, 0, 23, 59, 59, 999);
-  return { start: formatDateInput(start), end: formatDateInput(end) };
-}
-
-function getPresetRange(preset: "today" | "week" | "lastWeek" | "month" | "lastMonth"): DateRange {
-  const now = new Date();
-
-  if (preset === "today") {
-    const today = formatDateInput(now);
-    return { start: today, end: today };
-  }
-
-  if (preset === "week" || preset === "lastWeek") {
-    const current = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const day = current.getDay();
-    const diff = (day + 6) % 7;
-    const weekStart = new Date(current);
-    weekStart.setDate(current.getDate() - diff);
-    if (preset === "lastWeek") {
-      weekStart.setDate(weekStart.getDate() - 7);
-    }
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 6);
-    return { start: formatDateInput(weekStart), end: formatDateInput(weekEnd) };
-  }
-
-  if (preset === "lastMonth") {
-    const month = now.getMonth();
-    const year = now.getFullYear();
-    const prevMonth = month === 0 ? 12 : month;
-    const prevYear = month === 0 ? year - 1 : year;
-    return getMonthRange(prevYear, prevMonth);
-  }
-
-  return getMonthRange(now.getFullYear(), now.getMonth() + 1);
 }
 
 function MenuIcon({ id }: { id: string }) {

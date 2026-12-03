@@ -16,7 +16,7 @@ interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   login: (companyCode: string, username: string, pin: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   getCompanyHeaders: (extra?: HeadersInit) => HeadersInit;
 }
 
@@ -59,7 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST", keepalive: true }).catch(() => undefined);
     setUser(null);
     localStorage.removeItem("auth_user");
   };

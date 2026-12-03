@@ -3,8 +3,10 @@ import { getTenantPrisma, masterPrisma } from "@/lib/prisma";
 
 export async function getTenantContext(req: Request) {
   const companyId = await resolveCompanyId(req);
-  if (!companyId) return null;
+  return companyId ? getTenantContextById(companyId) : null;
+}
 
+export async function getTenantContextById(companyId: string) {
   const company = await masterPrisma.company.findUnique({ where: { id: companyId } });
   if (!company || !company.isActive) return null;
 

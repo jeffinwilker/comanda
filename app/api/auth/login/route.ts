@@ -1,5 +1,6 @@
-import { masterPrisma } from "@/lib/prisma";
+import { NextResponse } from "next/server";
 import { getTenantContextByCode } from "@/lib/tenant";
+import { clearWaiterSession, setWaiterSession } from "@/lib/waiter-session";
 
 export async function POST(req: Request) {
   try {
@@ -47,14 +48,21 @@ export async function POST(req: Request) {
       });
     }
 
-    return Response.json({
+    const response = NextResponse.json({
       id: user.id,
       name: user.name,
       role: user.role,
       companyId: company.id,
       companyName: company.name,
     });
-  } catch (error: any) {
+
+    if (user.role === "GARCOM") {
+      setWaiterSession(response, { userId: user.id, companyId: company.id });
+    } else {
+      clearWaiterSession(response);
+    }
+    return response;
+  } catch (error) {
     console.error("Erro em POST /api/auth/login:", error);
     return new Response(JSON.stringify({ error: "Erro ao fazer login" }), {
       status: 500,

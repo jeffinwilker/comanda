@@ -3,6 +3,7 @@
 import { useAuth } from "@/app/auth-context";
 import { Navbar } from "@/app/navbar";
 import { ProtectedRoute } from "@/app/protected-route";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 interface Table {
@@ -62,8 +63,17 @@ function GarcomPageContent() {
     <>
       <Navbar />
       <main className="page">
-        <h1 className="page-title">Selecione uma mesa</h1>
-        <p className="page-subtitle">Crie pedidos rapidamente com apenas um toque.</p>
+        <header className="row-between section">
+          <div>
+            <h1 className="page-title">Selecione uma mesa</h1>
+            <p className="muted">Crie pedidos rapidamente com apenas um toque.</p>
+          </div>
+          {user?.role === "GARCOM" && (
+            <Link href="/garcom/faturamento" className="btn btn-secondary">
+              Meu faturamento
+            </Link>
+          )}
+        </header>
 
         <div className="grid grid-five">
           {tables.map((t) => (
