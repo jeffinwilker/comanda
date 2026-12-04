@@ -1,8 +1,9 @@
 ﻿"use client";
-import { Navbar } from "@/app/navbar";
 import { ProtectedRoute } from "@/app/protected-route";
 import { getMonthRange, getPresetRange, type DateRange } from "@/lib/date-range";
 import { useState, useEffect } from "react";
+import { AdminShell, type AdminSection } from "./admin-shell";
+import styles from "./admin.module.css";
 import {
   LineChart,
   Line,
@@ -39,76 +40,8 @@ function authFetch(input: RequestInfo | URL, init: RequestInit = {}) {
   return fetch(input, { ...init, headers: buildCompanyHeaders(init.headers || {}) });
 }
 
-function MenuIcon({ id }: { id: string }) {
-  switch (id) {
-    case "home":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"
-            fill="currentColor"
-          />
-        </svg>
-      );
-    case "products":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M3 7l9-4 9 4-9 4-9-4z" />
-          <path d="M3 7v10l9 4 9-4V7" />
-          <path d="M12 11v10" />
-        </svg>
-      );
-    case "relatorios":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M4 20V10" />
-          <path d="M12 20V4" />
-          <path d="M20 20V14" />
-          <path d="M3 20h18" />
-        </svg>
-      );
-    case "tables":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M3 10h18M9 5v14M15 5v14" />
-        </svg>
-      );
-    case "users":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 20c1.8-3 4.6-5 8-5s6.2 2 8 5" />
-        </svg>
-      );
-    case "caixa":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <rect x="4" y="4" width="16" height="16" rx="2" />
-          <path d="M8 8h8M8 12h8M8 16h5" />
-        </svg>
-      );
-    case "settings":
-      return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M4 6h16" />
-          <path d="M4 12h16" />
-          <path d="M4 18h16" />
-          <circle cx="9" cy="6" r="2" />
-          <circle cx="15" cy="12" r="2" />
-          <circle cx="11" cy="18" r="2" />
-        </svg>
-      );
-    default:
-      return null;
-  }
-}
-
 function AdminDashboardContent() {
-  const [section, setSection] = useState<
-    "home" | "products" | "categories" | "tables" | "users" | "relatorios" | "caixa" | "settings"
-  >("home");
-  const [productsMenuOpen, setProductsMenuOpen] = useState(true);
+  const [section, setSection] = useState<AdminSection>("home");
   const [companyLogo, setCompanyLogo] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>("");
 
@@ -136,127 +69,76 @@ function AdminDashboardContent() {
     };
   }, []);
 
-  const menuItems = [
-    { id: "relatorios", label: "Relatórios" },
-    { id: "tables", label: "Mesas" },
-    { id: "users", label: "Usuários" },
-    { id: "caixa", label: "Caixa" },
-    { id: "settings", label: "Configuração" },
-  ];
-
   return (
-    <>
-      <Navbar />
-      <main className="admin-layout">
-        <nav className="admin-sidebar">
-          <div>
-            {companyLogo ? (
-              <div className="company-brand">
-                <img src={companyLogo} alt={companyName || "Logo da empresa"} />
-                {companyName ? <span>{companyName}</span> : null}
-              </div>
-            ) : null}
-            <div className="pill" style={{ marginBottom: 12 }}>
-              Administração
-            </div>
-            <div className="muted" style={{ fontSize: "0.85rem" }}>
-              Controle geral do sistema.
-            </div>
-          </div>
-
-          <button
-            onClick={() => setSection("home")}
-            className={`nav-item ${section === "home" ? "active" : ""}`}
-          >
-            <span className="nav-icon">
-              <MenuIcon id="home" />
-            </span>
-            Dashboard
-          </button>
-
-          <button
-            onClick={() => {
-              setProductsMenuOpen(!productsMenuOpen);
-              if (section !== "products" && section !== "categories") {
-                setSection("products");
-              }
-            }}
-            className={`nav-item ${section === "products" || section === "categories" ? "active" : ""}`}
-          >
-            <span className="nav-icon">
-              <MenuIcon id="products" />
-            </span>
-            Produtos
-          </button>
-          {productsMenuOpen ? (
-            <div className="stack" style={{ gap: 8 }}>
-              <button
-                onClick={() => setSection("products")}
-                className={`nav-item nav-sub ${section === "products" ? "active" : ""}`}
-              >
-                Lista de produtos
-              </button>
-              <button
-                onClick={() => setSection("categories")}
-                className={`nav-item nav-sub ${section === "categories" ? "active" : ""}`}
-              >
-                Categorias
-              </button>
-            </div>
-          ) : null}
-
-          {menuItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setSection(item.id as any)}
-              className={`nav-item ${section === item.id ? "active" : ""}`}
-            >
-              <span className="nav-icon">
-                <MenuIcon id={item.id} />
-              </span>
-              {item.label}
-            </button>
-          ))}
-        </nav>
-
-        <div className="admin-content">
-          {section === "home" && <DashboardHome />}
-          {section === "relatorios" && <RelatoriosSection />}
-          {section === "products" && <ProductsSection />}
-          {section === "categories" && <CategoriesSection />}
-          {section === "settings" && <CompanySettingsSection />}
-          {section === "tables" && <TablesSection />}
-          {section === "users" && <UsersSection />}
-          {section === "caixa" && <ClosedOrdersSection />}
-        </div>
-      </main>
-    </>
+    <AdminShell section={section} onNavigate={setSection} companyLogo={companyLogo} companyName={companyName}>
+      {section === "home" && <DashboardHome companyName={companyName} />}
+      {section === "relatorios" && <RelatoriosSection />}
+      {section === "products" && <ProductsSection />}
+      {section === "categories" && <CategoriesSection />}
+      {section === "settings" && <CompanySettingsSection />}
+      {section === "tables" && <TablesSection />}
+      {section === "users" && <UsersSection />}
+      {section === "caixa" && <ClosedOrdersSection />}
+    </AdminShell>
   );
 }
 
-function DashboardHome() {
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+type DashboardStats = {
+  totalOrders: number;
+  closedOrders: number;
+  totalCents: number;
+  averageOrderValue: number;
+  totalProducts: number;
+  totalTables: number;
+  totalUsers: number;
+};
+
+type Metric = { label: string; value: number | string; highlighted?: boolean };
+
+const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+function formatCurrency(cents: number) {
+  return currency.format(cents / 100);
+}
+
+function MetricCards({ items, registry = false }: { items: Metric[]; registry?: boolean }) {
+  return (
+    <dl className={`${styles.metrics}${registry ? ` ${styles.registryMetrics}` : ""}`}>
+      {items.map(({ label, value, highlighted }) => (
+        <div key={label} className={`card ${styles.metric}${highlighted ? " card-strong" : ""}`}>
+          <dt className="label">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function DashboardHome({ companyName }: { companyName: string }) {
+  const [stats, setStats] = useState<DashboardStats | null>(null);
 
   useEffect(() => {
     async function loadStats() {
       try {
-        const ordersRes = await authFetch("/api/orders").catch(() => null);
-        const productsRes = await authFetch("/api/products").catch(() => null);
-        const tablesRes = await authFetch("/api/tables").catch(() => null);
-        const usersRes = await authFetch("/api/users").catch(() => null);
+        const [ordersRes, productsRes, tablesRes, usersRes] = await Promise.all([
+          authFetch("/api/orders").catch(() => null),
+          authFetch("/api/products").catch(() => null),
+          authFetch("/api/tables").catch(() => null),
+          authFetch("/api/users").catch(() => null),
+        ]);
 
         const orders = ordersRes && ordersRes.ok ? await ordersRes.json() : [];
         const products = productsRes && productsRes.ok ? await productsRes.json() : [];
         const tables = tablesRes && tablesRes.ok ? await tablesRes.json() : [];
         const users = usersRes && usersRes.ok ? await usersRes.json() : [];
 
-        const totalCents = Array.isArray(orders) ? orders.reduce((acc: number, o: any) => acc + (o.totalCents || 0), 0) : 0;
-        const closedOrders = Array.isArray(orders) ? orders.filter((o: any) => o.status === "CLOSED").length : 0;
+        const orderList: { status: string; totalCents?: number | null }[] = Array.isArray(orders) ? orders : [];
+        const totalCents = orderList.reduce((total, order) => total + (order.totalCents || 0), 0);
+        const closedOrders = orderList.filter((order) => order.status === "CLOSED").length;
         const avgOrderValue = closedOrders > 0 ? Math.round(totalCents / closedOrders) : 0;
 
         setStats({
-          totalOrders: Array.isArray(orders) ? orders.length : 0,
+          totalOrders: orderList.length,
           totalCents,
           averageOrderValue: avgOrderValue,
           totalProducts: Array.isArray(products) ? products.length : 0,
@@ -275,61 +157,65 @@ function DashboardHome() {
           totalUsers: 0,
           closedOrders: 0,
         });
-      } finally {
-        setLoading(false);
       }
     }
 
     loadStats();
   }, []);
 
-  function money(cents: number) {
-    return (cents / 100).toFixed(2).replace(".", ",");
-  }
-
   return (
-    <div>
-      <h1 className="page-title">Dashboard administrativo</h1>
-      <p className="page-subtitle">Visão geral do desempenho.</p>
+    <div className={styles.dashboard}>
+      <header>
+        <h1 className="page-title">Visão geral</h1>
+        {companyName && <p className="muted">{companyName}</p>}
+      </header>
 
-      {loading ? (
-        <p className="muted">Carregando dados...</p>
+      {!stats ? (
+        <p className="muted" role="status">Carregando dados...</p>
       ) : (
         <>
-          <div className="grid grid-auto section">
-            <div className="card">
-              <div className="label">Pedidos totais</div>
-              <div style={{ fontSize: "1.8rem", fontWeight: 700 }}>{stats.totalOrders}</div>
-            </div>
-            <div className="card">
-              <div className="label">Pedidos fechados</div>
-              <div style={{ fontSize: "1.8rem", fontWeight: 700 }}>{stats.closedOrders}</div>
-            </div>
-            <div className="card">
-              <div className="label">Receita total</div>
-              <div style={{ fontSize: "1.8rem", fontWeight: 700 }}>R$ {money(stats.totalCents)}</div>
-            </div>
-            <div className="card">
-              <div className="label">Ticket médio</div>
-              <div style={{ fontSize: "1.8rem", fontWeight: 700 }}>R$ {money(stats.averageOrderValue)}</div>
-            </div>
-            <div className="card">
-              <div className="label">Produtos</div>
-              <div style={{ fontSize: "1.8rem", fontWeight: 700 }}>{stats.totalProducts}</div>
-            </div>
-            <div className="card">
-              <div className="label">Mesas / Usuários</div>
-              <div style={{ fontSize: "1.8rem", fontWeight: 700 }}>
-                {stats.totalTables} / {stats.totalUsers}
-              </div>
-            </div>
-          </div>
+          <section className={styles.summaryGroup} aria-labelledby="admin-sales-title">
+            <h2 id="admin-sales-title">Vendas</h2>
+            <MetricCards items={[
+              { label: "Receita total", value: formatCurrency(stats.totalCents), highlighted: true },
+              { label: "Ticket médio", value: formatCurrency(stats.averageOrderValue) },
+              { label: "Total de pedidos", value: stats.totalOrders },
+              { label: "Pedidos fechados", value: stats.closedOrders },
+            ]} />
+          </section>
 
-          <div className="card card-soft">
-            Selecione uma opção no menu para gerenciar os dados.
-          </div>
+          <section className={styles.summaryGroup} aria-labelledby="admin-registry-title">
+            <h2 id="admin-registry-title">Cadastros</h2>
+            <MetricCards registry items={[
+              { label: "Produtos", value: stats.totalProducts },
+              { label: "Mesas", value: stats.totalTables },
+              { label: "Usuários", value: stats.totalUsers },
+            ]} />
+          </section>
         </>
       )}
+    </div>
+  );
+}
+
+const reportPresets = [
+  ["today", "Hoje"],
+  ["week", "Semana"],
+  ["lastWeek", "Semana passada"],
+  ["month", "Mês atual"],
+  ["lastMonth", "Mês passado"],
+] as const;
+
+type ReportPreset = (typeof reportPresets)[number][0];
+
+function ReportPeriodActions({ onSelect }: { onSelect: (preset: ReportPreset) => void }) {
+  return (
+    <div className={styles.periodActions} role="group" aria-label="Períodos rápidos">
+      {reportPresets.map(([value, label]) => (
+        <button key={value} type="button" onClick={() => onSelect(value)} className="btn btn-ghost">
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -383,76 +269,58 @@ function RelatoriosSection() {
 
   return (
     <div>
-      <h2 className="page-title">Relatórios de vendas</h2>
-      <div className="row section">
-        <button onClick={() => setTab("resumo")} className={`btn ${tab === "resumo" ? "btn-primary" : "btn-ghost"}`}>
-          Resumo mensal
+      <h1 className="page-title">Relatórios de vendas</h1>
+      <div className={`section ${styles.reportTabs}`} role="group" aria-label="Tipos de relatório">
+        <button type="button" aria-pressed={tab === "resumo"} onClick={() => setTab("resumo")} className="btn btn-ghost">
+          Resumo
         </button>
-        <button onClick={() => setTab("historico")} className={`btn ${tab === "historico" ? "btn-primary" : "btn-ghost"}`}>
-          Histórico detalhado
+        <button type="button" aria-pressed={tab === "historico"} onClick={() => setTab("historico")} className="btn btn-ghost">
+          Histórico
         </button>
-        <button onClick={() => setTab("produtos")} className={`btn ${tab === "produtos" ? "btn-primary" : "btn-ghost"}`}>
+        <button type="button" aria-pressed={tab === "produtos"} onClick={() => setTab("produtos")} className="btn btn-ghost">
           Produtos vendidos
         </button>
       </div>
 
       {tab === "resumo" && (
         <div>
-          <div className="grid grid-tight section">
-            <div className="field">
-              <label className="label">Mês</label>
-              <select
-                value={month}
-                onChange={(e) => {
-                  const nextMonth = parseInt(e.target.value);
-                  setMonth(nextMonth);
-                  applySummaryRange(getMonthRange(year, nextMonth));
-                }}
-                className="select"
-              >
-                {Array.from({ length: 12 }, (_, i) => (
-                  <option key={i + 1} value={i + 1}>
-                    {new Date(year, i).toLocaleDateString("pt-BR", { month: "long" })}
-                  </option>
-                ))}
-              </select>
+          <section className={`card section ${styles.reportFilters}`} aria-label="Filtros do resumo">
+            <div className={styles.filterFields}>
+              <label className="field">
+                <span className="label">Mês</span>
+                <select
+                  value={month}
+                  onChange={(e) => {
+                    const nextMonth = parseInt(e.target.value);
+                    applySummaryRange(getMonthRange(year, nextMonth));
+                  }}
+                  className="select"
+                >
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      {new Date(year, i).toLocaleDateString("pt-BR", { month: "long" })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="label">Ano</span>
+                <select
+                  value={year}
+                  onChange={(e) => {
+                    const nextYear = parseInt(e.target.value);
+                    applySummaryRange(getMonthRange(nextYear, month));
+                  }}
+                  className="select"
+                >
+                  {[2024, 2025, 2026].map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              </label>
             </div>
-            <div className="field">
-              <label className="label">Ano</label>
-              <select
-                value={year}
-                onChange={(e) => {
-                  const nextYear = parseInt(e.target.value);
-                  setYear(nextYear);
-                  applySummaryRange(getMonthRange(nextYear, month));
-                }}
-                className="select"
-              >
-                {[2024, 2025, 2026].map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="row section">
-            <button onClick={() => applySummaryRange(getPresetRange("today"))} className="btn btn-ghost">
-              Hoje
-            </button>
-            <button onClick={() => applySummaryRange(getPresetRange("week"))} className="btn btn-ghost">
-              Semana
-            </button>
-            <button onClick={() => applySummaryRange(getPresetRange("lastWeek"))} className="btn btn-ghost">
-              Semana passada
-            </button>
-            <button onClick={() => applySummaryRange(getPresetRange("month"))} className="btn btn-ghost">
-              Mês atual
-            </button>
-            <button onClick={() => applySummaryRange(getPresetRange("lastMonth"))} className="btn btn-ghost">
-              Mês passado
-            </button>
-          </div>
+            <ReportPeriodActions onSelect={(preset) => applySummaryRange(getPresetRange(preset))} />
+          </section>
 
           {loading ? (
             <p className="muted">Carregando relatórios...</p>
@@ -460,20 +328,11 @@ function RelatoriosSection() {
             <div className="card card-soft">{error || "Erro ao carregar dados"}</div>
           ) : (
             <>
-              <div className="grid grid-auto section">
-                <div className="card">
-                  <div className="label">Total de pedidos</div>
-                  <div style={{ fontSize: "1.6rem", fontWeight: 700 }}>{report.summary.totalOrders}</div>
-                </div>
-                <div className="card">
-                  <div className="label">Receita total</div>
-                  <div style={{ fontSize: "1.6rem", fontWeight: 700 }}>R$ {money(report.summary.totalCents)}</div>
-                </div>
-                <div className="card">
-                <div className="label">Ticket médio</div>
-                <div style={{ fontSize: "1.6rem", fontWeight: 700 }}>R$ {money(report.summary.averageOrderValue)}</div>
-              </div>
-            </div>
+              <MetricCards items={[
+                { label: "Receita total", value: formatCurrency(report.summary.totalCents), highlighted: true },
+                { label: "Total de pedidos", value: report.summary.totalOrders },
+                { label: "Ticket médio", value: formatCurrency(report.summary.averageOrderValue) },
+              ]} />
 
             {report.salesByDay && report.salesByDay.length > 0 && (
               <div className="chart-card section">
@@ -619,7 +478,7 @@ function RelatoriosHistoricoTab() {
     load();
   }, []);
 
-  function applyPreset(preset: "today" | "week" | "lastWeek" | "month" | "lastMonth") {
+  function applyPreset(preset: ReportPreset) {
     const range = getPresetRange(preset);
     setStartDate(range.start);
     setEndDate(range.end);
@@ -629,72 +488,42 @@ function RelatoriosHistoricoTab() {
   const colors = ["#db4c1e", "#1a7f5a", "#d08b1a", "#24364b", "#6b5b95", "#3f8efc"];
 
   return (
-    <div className="section">
-      <div className="grid grid-tight section">
-        <div className="field">
-          <label className="label">Data inicial</label>
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="input" />
+    <div>
+      <section className={`card section ${styles.reportFilters}`} aria-label="Filtros do histórico">
+        <div className={styles.filterFields}>
+          <label className="field">
+            <span className="label">Data inicial</span>
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="input" />
+          </label>
+          <label className="field">
+            <span className="label">Data final</span>
+            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="input" />
+          </label>
+          <label className="field">
+            <span className="label">Garçom</span>
+            <select value={userId} onChange={(e) => setUserId(e.target.value)} className="select">
+              <option value="all">Todos</option>
+              {users
+                .filter((u) => u.role === "GARCOM")
+                .map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+            </select>
+          </label>
         </div>
-        <div className="field">
-          <label className="label">Data final</label>
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="input" />
-        </div>
-        <div className="field">
-          <label className="label">Garçom</label>
-          <select value={userId} onChange={(e) => setUserId(e.target.value)} className="select">
-            <option value="all">Todos</option>
-            {users
-              .filter((u) => u.role === "GARCOM")
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="row section">
-        <button onClick={() => applyPreset("today")} className="btn btn-ghost">
-          Hoje
+        <ReportPeriodActions onSelect={applyPreset} />
+        <button type="button" onClick={() => load()} className={`btn btn-secondary ${styles.reportSearch}`}>
+          Pesquisar
         </button>
-        <button onClick={() => applyPreset("week")} className="btn btn-ghost">
-          Semana
-        </button>
-        <button onClick={() => applyPreset("lastWeek")} className="btn btn-ghost">
-          Semana passada
-        </button>
-        <button onClick={() => applyPreset("month")} className="btn btn-ghost">
-          Mês atual
-        </button>
-        <button onClick={() => applyPreset("lastMonth")} className="btn btn-ghost">
-          Mês passado
-        </button>
-      </div>
-
-      <button onClick={() => load()} className="btn btn-primary">
-        Pesquisar
-      </button>
+      </section>
 
       {summary && (
-        <div className="grid grid-auto section">
-          <div className="card">
-            <div className="label">Total de pedidos</div>
-            <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>{summary.totalOrders}</div>
-          </div>
-          <div className="card">
-            <div className="label">Faturamento</div>
-            <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>R$ {money(summary.totalRevenue)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Ticket médio</div>
-            <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>R$ {money(summary.averageTicket)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Total serviço</div>
-            <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>R$ {money(summary.totalService)}</div>
-          </div>
-        </div>
+        <MetricCards items={[
+          { label: "Faturamento", value: formatCurrency(summary.totalRevenue || 0), highlighted: true },
+          { label: "Ticket médio", value: formatCurrency(summary.averageTicket || 0) },
+          { label: "Total de pedidos", value: summary.totalOrders || 0 },
+          { label: "Taxa de serviço", value: formatCurrency(summary.totalService || 0) },
+        ]} />
       )}
 
       <div className="chart-card section">
@@ -814,31 +643,25 @@ function RelatoriosProdutosTab() {
     load();
   }, []);
 
-  function applyPreset(preset: "today" | "week" | "lastWeek" | "month" | "lastMonth") {
-    const range = getPresetRange(preset);
-    setStartDate(range.start);
-    setEndDate(range.end);
-    load({ startDate: range.start, endDate: range.end });
-  }
-
   const totalQty = items.reduce((acc: number, item: any) => acc + (item.qty || 0), 0);
 
   return (
-    <div className="section">
-      <div className="grid grid-tight section">
-        <div className="field">
-          <label className="label">Data inicial</label>
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="input" />
+    <div>
+      <section className={`card section ${styles.reportFilters}`} aria-label="Filtros de produtos vendidos">
+        <div className={styles.filterFields}>
+          <label className="field">
+            <span className="label">Data inicial</span>
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="input" />
+          </label>
+          <label className="field">
+            <span className="label">Data final</span>
+            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="input" />
+          </label>
         </div>
-        <div className="field">
-          <label className="label">Data final</label>
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="input" />
-        </div>
-      </div>
-
-      <button onClick={() => load()} className="btn btn-primary">
-        Pesquisar
-      </button>
+        <button type="button" onClick={() => load()} className={`btn btn-secondary ${styles.reportSearch}`}>
+          Pesquisar
+        </button>
+      </section>
 
       {loading ? (
         <p className="muted">Carregando...</p>
@@ -847,16 +670,10 @@ function RelatoriosProdutosTab() {
       ) : (
         <>
           {summary && (
-            <div className="grid grid-auto section">
-              <div className="card">
-                <div className="label">Total de pedidos</div>
-                <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>{summary.totalOrders}</div>
-              </div>
-              <div className="card">
-                <div className="label">Quantidade vendida</div>
-                <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>{totalQty}</div>
-              </div>
-            </div>
+            <MetricCards items={[
+              { label: "Quantidade vendida", value: totalQty },
+              { label: "Total de pedidos", value: summary.totalOrders },
+            ]} />
           )}
 
           <div className="card">

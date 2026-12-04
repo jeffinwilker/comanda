@@ -7,10 +7,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
   if (!ctx) return new Response("Empresa nao definida", { status: 400 });
 
   const { orderId } = await params;
-  const { productId, qty, note } = await req.json();
+  const { productId, qty, note, repeatItemId } = (await req.json().catch(() => null)) ?? {};
+  const repeating = repeatItemId !== undefined;
+  const quantity = repeating ? 1 : Number(qty);
 
-  const q = Number(qty);
-  if (!productId || !Number.isInteger(q) || q <= 0) {
+  if (repeating && (typeof repeatItemId !== "string" || !repeatItemId.trim())) {
+    return new Response("Informe o item que deseja repetir", { status: 400 });
+  }
+  if (!repeating && (typeof productId !== "string" || !productId.trim() || !Number.isInteger(quantity) || quantity <= 0)) {
     return new Response("productId e qty validos sao obrigatorios", { status: 400 });
   }
 
@@ -23,26 +27,64 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
       return new Response("Pedido nao esta aberto para alteracoes", { status: 400 });
     }
 
-    const product = await tx.product.findUnique({ where: { id: productId } });
+    const source = repeating
+      ? await tx.orderItem.findFirst({ where: { id: repeatItemId, orderId, canceledAt: null } })
+      : null;
+    if (repeating && !source) {
+      return new Response("Item ativo não encontrado na comanda", { status: 404 });
+    }
+
+    const product = await tx.product.findUnique({ where: { id: source?.productId ?? productId } });
     if (!product || !product.isActive) {
       return new Response("Produto indisponivel", { status: 400 });
     }
     if (product.stockQty <= 0) {
       return new Response("Produto sem estoque", { status: 400 });
     }
-    if (product.stockQty < q) {
+    const existingQuantity = await tx.orderItem.aggregate({
+      where: { orderId, productId: product.id, canceledAt: null },
+      _sum: { qty: true },
+    });
+    if ((existingQuantity._sum.qty ?? 0) + quantity > product.stockQty) {
       return new Response("Estoque insuficiente para a quantidade", { status: 400 });
+    }
+
+    const itemNote = source ? source.note : note ? String(note) : null;
+    if (source) {
+      // Once an item reaches the kitchen, keep its quantity fixed and add to a pending line.
+      const pending = !source.sentToKitchenAt && !source.preparedAt
+        ? source
+        : await tx.orderItem.findFirst({
+            where: {
+              orderId,
+              productId: product.id,
+              note: itemNote,
+              canceledAt: null,
+              sentToKitchenAt: null,
+              preparedAt: null,
+            },
+            orderBy: { createdAt: "desc" },
+          });
+      if (pending) {
+        const item = await tx.orderItem.update({
+          where: { id: pending.id },
+          data: { qty: { increment: quantity } },
+          include: { product: true },
+        });
+        return Response.json(item);
+      }
     }
 
     const item = await tx.orderItem.create({
       data: {
         orderId,
-        productId,
-        qty: q,
-        note: note ? String(note) : null,
+        productId: product.id,
+        qty: quantity,
+        note: itemNote,
         sentToKitchenAt: null,
         preparedAt: null,
       },
+      include: { product: true },
     });
 
     return Response.json(item);

@@ -2,6 +2,47 @@
   padding-bottom: calc(6rem + env(safe-area-inset-bottom));
 }
 
+.itemDetails {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.itemTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.itemTitle strong {
+  min-width: 0;
+}
+
+.canceledItem {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.itemStatus {
+  display: inline-block;
+  margin-top: 0.25rem;
+}
+
+.repeatButton:global(.btn) {
+  flex-shrink: 0;
+  width: auto;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.625rem;
+  border-color: var(--primary-2);
+  color: var(--primary-2);
+  background: var(--surface-2);
+}
+
+.notice {
+  pointer-events: none;
+}
+
 .fab:global(.btn) {
   position: fixed;
   right: max(1rem, env(safe-area-inset-right));

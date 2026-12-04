@@ -860,16 +860,6 @@ textarea {
 }
 
 @media (max-width: 900px) {
-  .admin-layout {
-    grid-template-columns: 1fr;
-    padding: 18px;
-  }
-
-  .admin-sidebar {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    position: static;
-  }
-
   .nav {
     flex-direction: row;
     flex-wrap: wrap;
@@ -915,22 +905,6 @@ textarea {
     font-size: 0.85rem;
   }
 
-  .admin-layout {
-    padding: 14px;
-    gap: 16px;
-  }
-
-  .admin-sidebar {
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    padding: 14px;
-  }
-
-  .admin-sidebar .pill {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
-
   .row,
   .row-between {
     flex-direction: column;
@@ -970,10 +944,6 @@ textarea {
   .grid-auto,
   .grid-tight {
     grid-template-columns: 1fr;
-  }
-
-  .admin-content {
-    overflow-x: hidden;
   }
 
   .tile-header {

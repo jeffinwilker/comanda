@@ -2,9 +2,9 @@
 
 import { useAuth } from "@/app/auth-context";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-export function Navbar() {
+export function Navbar({ leadingAction }: { leadingAction?: ReactNode } = {}) {
   const { user, logout } = useAuth();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -20,6 +20,7 @@ export function Navbar() {
   return (
     <nav className="nav">
       <div className="nav-brand">
+        {leadingAction}
         <img src="/logo.png" alt="MesaFy" className="nav-logo" />
       </div>
       <div className="nav-actions">

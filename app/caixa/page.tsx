@@ -1,30 +1,90 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import type { PaymentMethod } from "@prisma/client";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Navbar } from "@/app/navbar";
+import { PaymentMethodPicker } from "@/app/payment-method-picker";
 import { ProtectedRoute } from "@/app/protected-route";
 import { useAuth } from "@/app/auth-context";
 
+type PrintJob = {
+  id: string;
+  orderId: string;
+  order: {
+    table: { name: string };
+    code?: string | null;
+    totalCents?: number | null;
+    items?: unknown[];
+    paymentMethod?: PaymentMethod | null;
+    serviceEnabled: boolean;
+  };
+};
+
 function CaixaPageContent() {
   const { getCompanyHeaders } = useAuth();
-  const [pendingJobs, setPendingJobs] = useState<any[]>([]);
-  const [closedJobs, setClosedJobs] = useState<any[]>([]);
+  const [pendingJobs, setPendingJobs] = useState<PrintJob[]>([]);
+  const [closedJobs, setClosedJobs] = useState<PrintJob[]>([]);
   const [tab, setTab] = useState<"pending" | "closed">("pending");
+  const [savingPayments, setSavingPayments] = useState<Partial<Record<string, PaymentMethod>>>({});
+  const loadVersion = useRef(0);
 
-  async function load() {
-    const [pendingRes, closedRes] = await Promise.all([
-      fetch("/api/printjobs?status=PENDING", { cache: "no-store", headers: getCompanyHeaders() }),
-      fetch("/api/printjobs?status=PRINTED", { cache: "no-store", headers: getCompanyHeaders() }),
-    ]);
-    setPendingJobs(await pendingRes.json());
-    setClosedJobs(await closedRes.json());
-  }
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const version = ++loadVersion.current;
+    try {
+      const [pendingRes, closedRes] = await Promise.all([
+        fetch("/api/printjobs?status=PENDING", { cache: "no-store", headers: getCompanyHeaders(), signal }),
+        fetch("/api/printjobs?status=PRINTED", { cache: "no-store", headers: getCompanyHeaders(), signal }),
+      ]);
+      if (!pendingRes.ok || !closedRes.ok) return;
+      const [pending, closed] = await Promise.all([pendingRes.json(), closedRes.json()]);
+      if (signal?.aborted || version !== loadVersion.current) return;
+      setPendingJobs(pending);
+      setClosedJobs(closed);
+    } catch (error) {
+      if (!signal?.aborted) console.error("Erro ao atualizar os pedidos do caixa", error);
+    }
+  }, [getCompanyHeaders]);
 
   useEffect(() => {
-    load();
-    const id = setInterval(load, 3000);
-    return () => clearInterval(id);
-  }, [getCompanyHeaders]);
+    const controller = new AbortController();
+    const refresh = () => load(controller.signal);
+    const initialLoad = setTimeout(refresh, 0);
+    const interval = setInterval(refresh, 3000);
+    return () => {
+      clearTimeout(initialLoad);
+      clearInterval(interval);
+      controller.abort();
+    };
+  }, [load]);
+
+  async function updatePayment(orderId: string, paymentMethod: PaymentMethod) {
+    if (savingPayments[orderId]) return;
+    setSavingPayments((current) => ({ ...current, [orderId]: paymentMethod }));
+    try {
+      const res = await fetch(`/api/orders/${orderId}/payment`, {
+        method: "PATCH",
+        headers: getCompanyHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ paymentMethod }),
+      });
+      if (!res.ok) throw new Error((await res.text()) || "Erro ao atualizar a forma de pagamento");
+
+      // Discard any poll started before the payment was saved.
+      loadVersion.current++;
+      const updateJobs = (jobs: PrintJob[]) => jobs.map((job) => (
+        job.orderId === orderId ? { ...job, order: { ...job.order, paymentMethod } } : job
+      ));
+      setPendingJobs(updateJobs);
+      setClosedJobs(updateJobs);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Erro ao atualizar a forma de pagamento");
+    } finally {
+      setSavingPayments((current) => {
+        const next = { ...current };
+        delete next[orderId];
+        return next;
+      });
+    }
+  }
 
   async function closeAndPrint(printJobId: string, orderId: string) {
     const res = await fetch(`/api/printjobs/${printJobId}/printed`, {
@@ -108,34 +168,21 @@ function CaixaPageContent() {
                 </div>
 
                 <div className="section">
-                  <label className="label">Método de pagamento</label>
-                  <select
-                    value={j.order.paymentMethod || ""}
-                    onChange={(e) => {
-                      fetch(`/api/orders/${j.orderId}/payment`, {
-                        method: "PATCH",
-                        headers: getCompanyHeaders({ "Content-Type": "application/json" }),
-                        body: JSON.stringify({ paymentMethod: e.target.value }),
-                      }).then(() => load());
-                    }}
-                    className="select"
-                  >
-                    <option value="">Selecione...</option>
-                    <option value="DINHEIRO">Dinheiro</option>
-                    <option value="CARTAO">Cartão</option>
-                    <option value="PIX">PIX</option>
-                  </select>
-                  {j.order.paymentMethod && (
-                    <div className="badge badge-success" style={{ marginTop: 6 }}>
-                      {j.order.paymentMethod}
-                    </div>
-                  )}
+                  <PaymentMethodPicker
+                    value={savingPayments[j.orderId] ?? j.order.paymentMethod}
+                    onChange={(method) => updatePayment(j.orderId, method)}
+                    disabled={Boolean(savingPayments[j.orderId])}
+                  />
                 </div>
               </div>
 
               <div className="stack">
                 {tab === "pending" ? (
-                  <button onClick={() => closeAndPrint(j.id, j.orderId)} className="btn btn-secondary">
+                  <button
+                    onClick={() => closeAndPrint(j.id, j.orderId)}
+                    className="btn btn-secondary"
+                    disabled={Boolean(savingPayments[j.orderId]) || !j.order.paymentMethod}
+                  >
                     Fechar pedido
                   </button>
                 ) : (

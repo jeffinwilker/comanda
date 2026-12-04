@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import type { PaymentMethod } from "@prisma/client";
 import { Navbar } from "@/app/navbar";
+import { PaymentMethodPicker, paymentLabels } from "@/app/payment-method-picker";
 import { ProtectedRoute } from "@/app/protected-route";
 import { useAuth } from "@/app/auth-context";
 import menuStyles from "./order-menu.module.css";
@@ -34,15 +36,10 @@ type Order = {
   items: OrderItem[];
   table?: { name: string };
   code?: string | null;
-  paymentMethod?: string | null;
+  paymentMethod?: PaymentMethod | null;
   totalCents?: number | null;
 };
-
-const paymentLabels: Record<string, string> = {
-  DINHEIRO: "Dinheiro",
-  CARTAO: "Cartão",
-  PIX: "Pix",
-};
+type ItemAddition = { productId: string; qty: number; note: string | null } | { repeatItemId: string };
 
 function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -75,13 +72,14 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
   const [addingItem, setAddingItem] = useState(false);
+  const [repeatingItemId, setRepeatingItemId] = useState<string | null>(null);
   const [sendingToKitchen, setSendingToKitchen] = useState(false);
   const [savingService, setSavingService] = useState(false);
   const [requestingCheckout, setRequestingCheckout] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
   const [closingOrder, setClosingOrder] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
-  const busy = addingItem || canceling || sendingToKitchen || savingService || requestingCheckout || closingOrder;
+  const busy = addingItem || Boolean(repeatingItemId) || canceling || sendingToKitchen || savingService || requestingCheckout || closingOrder;
 
   useEffect(() => {
     if (!toast) return;
@@ -227,6 +225,24 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     menuResults.current?.scrollTo(0, 0);
   }
 
+  async function saveOrderItem(orderId: string, addition: ItemAddition) {
+    const res = await fetch(`/api/orders/${orderId}/items`, {
+      method: "POST",
+      headers: getCompanyHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(addition),
+    });
+    if (!res.ok) throw new Error((await res.text()) || "Erro ao adicionar item");
+    const savedItem: OrderItem = await res.json();
+    setOrder((current) => {
+      if (!current || current.id !== orderId) return current;
+      const items = [...current.items];
+      const index = items.findIndex((item) => item.id === savedItem.id);
+      if (index === -1) items.push(savedItem);
+      else items[index] = savedItem;
+      return { ...current, items };
+    });
+  }
+
   async function addItem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!order || busy || !canEdit || !selectedProduct) return;
@@ -236,19 +252,26 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     try {
       setAddingItem(true);
       setAddItemError(null);
-      const res = await fetch(`/api/orders/${order.id}/items`, {
-        method: "POST",
-        headers: getCompanyHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ productId: selectedProduct.id, qty: quantity, note: note.trim() || null }),
-      });
-      if (!res.ok) throw new Error((await res.text()) || "Erro ao adicionar item");
-      if (tableId) await loadOrder(tableId, true);
+      await saveOrderItem(order.id, { productId: selectedProduct.id, qty: quantity, note: note.trim() || null });
       menuDialog.current?.close();
       setToast(`${selectedProduct.name} adicionado!`);
     } catch (e) {
       setAddItemError(e instanceof Error ? e.message : "Erro ao adicionar item");
     } finally {
       setAddingItem(false);
+    }
+  }
+
+  async function repeatItem(item: OrderItem) {
+    if (!order || busy || !canEdit || item.canceledAt) return;
+    setRepeatingItemId(item.id);
+    try {
+      await saveOrderItem(order.id, { repeatItemId: item.id });
+      setToast(`Mais 1 unidade de ${item.product.name} na comanda.`);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "Erro ao repetir item");
+    } finally {
+      setRepeatingItemId(null);
     }
   }
 
@@ -404,7 +427,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
             </div>
             <div className="row-between">
               <span>Forma de pagamento</span>
-              <strong>{paymentLabels[order.paymentMethod || ""] || order.paymentMethod}</strong>
+              <strong>{order.paymentMethod && (paymentLabels[order.paymentMethod] ?? order.paymentMethod)}</strong>
             </div>
           </div>
           <div className="row section">
@@ -421,7 +444,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   return (
     <>
       <Navbar />
-      {toast && <div className="toast toast-center" role="status">{toast}</div>}
+      {toast && <div className={`toast toast-center ${menuStyles.notice}`} role="status">{toast}</div>}
       {cancelItemId && (
         <div className="modal-backdrop" onClick={closeCancelModal}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -490,25 +513,33 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
             <div className="stack">
               {order.items.map((it) => {
                 const isCanceled = Boolean(it.canceledAt);
-                const canCancel = canEdit && !isCanceled && !it.preparedAt;
+                const canRepeat = canEdit && !isCanceled;
+                const canCancel = canRepeat && !it.preparedAt;
+                const status = isCanceled ? "Cancelado" : it.preparedAt ? "Pronto" : it.sentToKitchenAt ? "Na cozinha" : "A enviar";
                 return (
                   <div key={it.id} className="card list-item">
-                    <div>
-                      <div style={{ textDecoration: isCanceled ? "line-through" : "none", opacity: isCanceled ? 0.6 : 1 }}>
-                        <strong>
-                          {it.qty}x {it.product.name}
-                        </strong>
+                    <div className={menuStyles.itemDetails}>
+                      <div className={menuStyles.itemTitle}>
+                        <strong className={isCanceled ? menuStyles.canceledItem : undefined}>{it.qty}x {it.product.name}</strong>
+                        {canRepeat && (
+                          <button
+                            type="button"
+                            className={`btn btn-ghost ${menuStyles.repeatButton}`}
+                            aria-label={`Adicionar mais 1 unidade de ${it.product.name}`}
+                            aria-busy={repeatingItemId === it.id}
+                            onClick={() => repeatItem(it)}
+                            disabled={busy}
+                          >
+                            {repeatingItemId === it.id ? "…" : "+1"}
+                          </button>
+                        )}
                       </div>
                       {it.note && <div className="muted">Obs: {it.note}</div>}
-                      {isCanceled ? (
-                        <div className="badge badge-neutral" style={{ marginTop: 6 }}>
-                          Cancelado
-                        </div>
-                      ) : null}
                       {isCanceled && it.canceledReason && it.canceledBy !== "COZINHA" ? (
                         <div className="muted">Motivo: {it.canceledReason}</div>
                       ) : null}
                       <div className="muted">R$ {money(it.qty * it.product.priceCents)}</div>
+                      <span className={`badge badge-neutral ${menuStyles.itemStatus}`}>{status}</span>
                     </div>
                     {canCancel ? (
                       <button onClick={() => openCancelModal(it.id)} className="btn btn-danger" disabled={busy}>
@@ -537,23 +568,15 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
             <span>Total</span>
             <strong>R$ {money(totalCents)}</strong>
           </div>
-          <div className="field" style={{ marginTop: 20 }}>
-            <label className="label" htmlFor="payment-method">Forma de pagamento</label>
-            <select
-              id="payment-method"
-              className="select"
+          <div style={{ marginTop: 20 }}>
+            <PaymentMethodPicker
               value={paymentMethod}
               disabled={busy || !canClose}
-              onChange={(event) => {
-                setPaymentMethod(event.target.value);
+              onChange={(method) => {
+                setPaymentMethod(method);
                 setCloseError(null);
               }}
-            >
-              <option value="">Selecione a forma de pagamento</option>
-              {Object.entries(paymentLabels).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
+            />
           </div>
         </div>
 
