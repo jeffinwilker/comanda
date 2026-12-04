@@ -1,6 +1,7 @@
 "use client";
 
 import { Navbar } from "@/app/navbar";
+import { FloatingNavigation } from "@/app/floating-navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import styles from "./admin.module.css";
 
@@ -205,7 +206,7 @@ export function AdminShell({ section, onNavigate, companyLogo, companyName, chil
         </main>
       </div>
 
-      <nav className={styles.shortcuts} aria-label="Atalhos do administrativo">
+      <FloatingNavigation label="Atalhos do administrativo">
         {shortcuts.map((id) => {
           const active = section === id || (id === "products" && isProductSection(section));
           return (
@@ -220,7 +221,7 @@ export function AdminShell({ section, onNavigate, companyLogo, companyName, chil
             </button>
           );
         })}
-      </nav>
+      </FloatingNavigation>
 
       <dialog
         id="admin-mobile-menu"

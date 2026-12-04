@@ -1,10 +1,11 @@
 ﻿"use client";
 
 import { useAuth } from "@/app/auth-context";
-import { Navbar } from "@/app/navbar";
 import { ProtectedRoute } from "@/app/protected-route";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { WaiterShell } from "./waiter-shell";
+import styles from "./waiter-shell.module.css";
 
 interface Table {
   id: string;
@@ -50,34 +51,23 @@ function GarcomPageContent() {
     return () => clearInterval(id);
   }, [getCompanyHeaders]);
 
-  if (loading) {
-    return (
-      <div className="page page-narrow">
-        <h1 className="page-title">Carregando mesas</h1>
-        <p className="page-subtitle">Aguarde um instante.</p>
-      </div>
-    );
-  }
-
   return (
-    <>
-      <Navbar />
-      <main className="page">
-        <header className="row-between section">
-          <div>
-            <h1 className="page-title">Selecione uma mesa</h1>
-            <p className="muted">Crie pedidos rapidamente com apenas um toque.</p>
-          </div>
-          {user?.role === "GARCOM" && (
-            <Link href="/garcom/faturamento" className="btn btn-secondary">
-              Meu faturamento
-            </Link>
-          )}
-        </header>
+    <WaiterShell section="tables">
+      <header className={`row-between ${styles.tableHeader}`}>
+        <h1 className="page-title">Selecione uma mesa</h1>
+        {user?.role === "GARCOM" && (
+          <Link href="/garcom/faturamento" className={`btn btn-secondary ${styles.desktopRevenue}`}>
+            Meu faturamento
+          </Link>
+        )}
+      </header>
 
-        <div className="grid grid-five">
+      {loading ? (
+        <p className="muted" role="status">Carregando mesas…</p>
+      ) : (
+        <div className={`grid grid-five ${styles.tableGrid}`}>
           {tables.map((t) => (
-            <a key={t.id} href={`/garcom/mesa/${t.id}?userId=${user?.id}`} className="tile-link">
+            <Link key={t.id} href={`/garcom/mesa/${t.id}?userId=${user?.id}`} className="tile-link" prefetch={false}>
               <div className="tile-header">
                 <div className="tile-title">{t.name}</div>
                 {t.activeOrder ? (
@@ -91,11 +81,11 @@ function GarcomPageContent() {
                 )}
               </div>
               <div className="tile-meta">{t.activeOrder ? "Ver comanda" : "Abrir comanda"}</div>
-            </a>
+            </Link>
           ))}
         </div>
-      </main>
-    </>
+      )}
+    </WaiterShell>
   );
 }
 

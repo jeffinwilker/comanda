@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next";
+﻿import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Fraunces, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "./auth-context";
@@ -24,7 +24,6 @@ export const metadata: Metadata = {
   title: "Comanda - Sistema de Gestão",
   description: "Sistema de comanda eletrônica para restaurantes",
   manifest: "/manifest.webmanifest",
-  themeColor: "#db4c1e",
   appleWebApp: {
     title: "Comanda",
     statusBarStyle: "default",
@@ -33,6 +32,13 @@ export const metadata: Metadata = {
     icon: "/icons/icon-192.png",
     apple: "/icons/apple-touch-icon.png",
   },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  interactiveWidget: "resizes-content",
+  themeColor: "#db4c1e",
 };
 
 export default function RootLayout({

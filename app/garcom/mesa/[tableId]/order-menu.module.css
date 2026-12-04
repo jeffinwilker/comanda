@@ -1,5 +1,5 @@
 .withFab:global(.page) {
-  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  padding-bottom: var(--floating-nav-clearance);
 }
 
 .itemDetails {
@@ -41,6 +41,53 @@
 
 .notice {
   pointer-events: none;
+}
+
+.serviceToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.serviceToggle input {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--primary-2);
+}
+
+.totals {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.totalLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+}
+
+.totalLine strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.grandTotal {
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.1rem;
+}
+
+.payment {
+  margin-top: 0.75rem;
+}
+
+.orderActions:global(.row) {
+  align-items: stretch;
+  margin-top: 0.5rem;
 }
 
 .fab:global(.btn) {
@@ -195,6 +242,37 @@
 .error {
   color: var(--danger);
   font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .desktopFab:global(.btn) {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .serviceCard:global(.card) {
+    padding: 0.625rem 0.875rem;
+  }
+
+  .itemCard:global(.card) {
+    padding: 0.875rem;
+  }
+
+  .orderActions:global(.row) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .orderActions button {
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+  }
+
+  .closeOrder {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (min-width: 540px) {

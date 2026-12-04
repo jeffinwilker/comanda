@@ -1,0 +1,39 @@
+.tableHeader {
+  margin-bottom: 1.125rem;
+}
+
+@media (max-width: 900px) {
+  .withNavigation:global(.page) {
+    padding-bottom: var(--floating-nav-clearance);
+    overflow-wrap: anywhere;
+    animation: none;
+  }
+
+  .withNavigation :is(:global(.grid), :global(.stack)) > * {
+    animation: none;
+  }
+
+  .withNavigation > :global(.back-link),
+  .desktopRevenue {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .withNavigation:global(.page) {
+    padding-top: 1rem;
+  }
+
+  .withNavigation :global(.section) {
+    margin-block: 1rem;
+  }
+
+  .tableGrid:global(.grid) {
+    gap: 0.625rem;
+  }
+
+  .tableGrid > :global(.tile-link) {
+    min-height: 6rem;
+    padding: 0.75rem;
+  }
+}

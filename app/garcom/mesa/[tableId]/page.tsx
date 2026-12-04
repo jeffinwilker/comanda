@@ -1,12 +1,13 @@
 ﻿"use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import type { PaymentMethod } from "@prisma/client";
-import { Navbar } from "@/app/navbar";
 import { PaymentMethodPicker, paymentLabels } from "@/app/payment-method-picker";
 import { ProtectedRoute } from "@/app/protected-route";
 import { useAuth } from "@/app/auth-context";
+import { WaiterShell } from "../../waiter-shell";
 import menuStyles from "./order-menu.module.css";
 
 type Product = {
@@ -47,6 +48,7 @@ function normalizeSearch(value: string) {
 
 function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { tableId: string } }) {
   const { user, getCompanyHeaders } = useAuth();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const userId = searchParams.get("userId") || user?.id;
 
@@ -214,7 +216,8 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     menuResults.current?.scrollTo(0, 0);
   }, [categoryId, productQuery]);
 
-  function openItemMenu() {
+  function openItemMenu(event: MouseEvent<HTMLButtonElement>) {
+    menuButton.current = event.currentTarget;
     setProductId("");
     setProductQuery("");
     setCategoryId("all");
@@ -376,7 +379,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
         headers: getCompanyHeaders(),
       });
       if (!response.ok) throw new Error(await response.text());
-      window.location.href = "/garcom";
+      router.push("/garcom");
     } catch (error) {
       setCloseError(error instanceof Error ? error.message : "Erro ao enviar a comanda para o caixa");
     } finally {
@@ -386,16 +389,16 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
 
   if (loadingOrder || loadingProducts) {
     return (
-      <main className="page page-narrow">
+      <WaiterShell section="order" narrow>
         <h1 className="page-title">Mesa</h1>
-        <p className="page-subtitle">Carregando dados da comanda.</p>
-      </main>
+        <p className="page-subtitle" role="status">Carregando dados da comanda.</p>
+      </WaiterShell>
     );
   }
 
   if (error) {
     return (
-      <main className="page page-narrow">
+      <WaiterShell section="order" narrow>
         <h1 className="page-title">Mesa</h1>
         <div className="card card-soft">
           <strong>Erro</strong>
@@ -404,46 +407,50 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
             Tentar novamente
           </button>
         </div>
-      </main>
+      </WaiterShell>
     );
   }
 
-  if (!order) return <div className="page page-narrow">Carregando pedido...</div>;
+  if (!order) return <WaiterShell section="order" narrow><p role="status">Carregando pedido…</p></WaiterShell>;
 
   const headerName = order.table?.name || tableId || "";
   const displayTitle = headerName.toLowerCase().startsWith("mesa") ? headerName : `Mesa ${headerName}`;
 
   if (order.status === "CLOSED") {
     return (
-      <>
-        <Navbar />
-        <main className="page page-narrow">
-          <h1 className="page-title">Comanda fechada</h1>
-          <p className="page-subtitle">{headerName} · Comanda {order.code}</p>
-          <div className="card card-strong stack" role="status">
-            <div className="row-between">
-              <span>Total pago</span>
-              <strong>R$ {money(order.totalCents ?? totalCents)}</strong>
-            </div>
-            <div className="row-between">
-              <span>Forma de pagamento</span>
-              <strong>{order.paymentMethod && (paymentLabels[order.paymentMethod] ?? order.paymentMethod)}</strong>
-            </div>
+      <WaiterShell section="order" narrow>
+        <h1 className="page-title">Comanda fechada</h1>
+        <p className="page-subtitle">{headerName} · Comanda {order.code}</p>
+        <div className="card card-strong stack" role="status">
+          <div className={menuStyles.totalLine}>
+            <span>Total pago</span>
+            <strong>R$ {money(order.totalCents ?? totalCents)}</strong>
           </div>
-          <div className="row section">
-            <a href="/garcom" className="btn btn-success">Voltar para mesas</a>
-            <a href={`/print/order?orderId=${order.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
-              Ver cupom
-            </a>
+          <div className={menuStyles.totalLine}>
+            <span>Forma de pagamento</span>
+            <strong>{order.paymentMethod && (paymentLabels[order.paymentMethod] ?? order.paymentMethod)}</strong>
           </div>
-        </main>
-      </>
+        </div>
+        <div className="row section">
+          <Link href="/garcom" className="btn btn-success">Voltar para mesas</Link>
+          <a href={`/print/order?orderId=${order.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
+            Ver cupom
+          </a>
+        </div>
+      </WaiterShell>
     );
   }
 
+  const addButtonProps = {
+    type: "button",
+    "aria-haspopup": "dialog",
+    "aria-controls": "order-menu",
+    disabled: busy && !addingItem,
+    onClick: openItemMenu,
+  } as const;
+
   return (
     <>
-      <Navbar />
       {toast && <div className={`toast toast-center ${menuStyles.notice}`} role="status">{toast}</div>}
       {cancelItemId && (
         <div className="modal-backdrop" onClick={closeCancelModal}>
@@ -490,14 +497,23 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
           </div>
         </div>
       )}
-      <main className={`page page-narrow${canEdit ? ` ${menuStyles.withFab}` : ""}`}>
-        <a href="/garcom" className="back-link">&lt;- Voltar para mesas</a>
+      <WaiterShell
+        section="order"
+        narrow
+        className={canEdit ? menuStyles.withFab : undefined}
+        action={canEdit && (
+          <button {...addButtonProps} data-primary="">
+            <span className={menuStyles.plus} aria-hidden="true">+</span>
+            Adicionar item
+          </button>
+        )}
+      >
+        <Link href="/garcom" className="back-link">← Voltar para mesas</Link>
         <h1 className="page-title">{displayTitle}</h1>
-        {order?.code ? <div className="muted">Código do pedido: {order.code}</div> : null}
-        <p className="page-subtitle">Feche a comanda por aqui ou envie para o caixa.</p>
+        {order.code && <p className="muted">Comanda {order.code}</p>}
 
-        <div className="card section">
-          <label className="row">
+        <div className={`card section ${menuStyles.serviceCard}`}>
+          <label className={menuStyles.serviceToggle}>
             <input type="checkbox" checked={order.serviceEnabled} onChange={toggleService} disabled={busy || !canClose} />
             <span>Incluir taxa de serviço (10%)</span>
           </label>
@@ -517,7 +533,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
                 const canCancel = canRepeat && !it.preparedAt;
                 const status = isCanceled ? "Cancelado" : it.preparedAt ? "Pronto" : it.sentToKitchenAt ? "Na cozinha" : "A enviar";
                 return (
-                  <div key={it.id} className="card list-item">
+                  <div key={it.id} className={`card list-item ${menuStyles.itemCard}`}>
                     <div className={menuStyles.itemDetails}>
                       <div className={menuStyles.itemTitle}>
                         <strong className={isCanceled ? menuStyles.canceledItem : undefined}>{it.qty}x {it.product.name}</strong>
@@ -553,22 +569,22 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
           )}
         </div>
 
-        <div className="card card-strong section">
-          <div className="row-between">
+        <div className={`card card-strong section ${menuStyles.totals}`}>
+          <div className={menuStyles.totalLine}>
             <span>Subtotal</span>
             <strong>R$ {money(subtotalCents)}</strong>
           </div>
           {order.serviceEnabled && (
-            <div className="row-between" style={{ marginTop: 6 }}>
+            <div className={menuStyles.totalLine}>
               <span>Serviço (10%)</span>
               <strong>R$ {money(serviceCents)}</strong>
             </div>
           )}
-          <div className="row-between" style={{ marginTop: 12, fontSize: "1.1rem" }}>
+          <div className={`${menuStyles.totalLine} ${menuStyles.grandTotal}`}>
             <span>Total</span>
             <strong>R$ {money(totalCents)}</strong>
           </div>
-          <div style={{ marginTop: 20 }}>
+          <div className={menuStyles.payment}>
             <PaymentMethodPicker
               value={paymentMethod}
               disabled={busy || !canClose}
@@ -584,7 +600,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
         {order.status === "WAITING_PAYMENT" && <p className="muted">Esta comanda está no caixa e também pode ser fechada pelo garçom.</p>}
         {order.status === "CANCELED" && <p role="status">Esta comanda foi cancelada. Volte para as mesas para continuar.</p>}
         {hasPendingKitchen && <p className="muted">Aguarde a cozinha finalizar os itens enviados para fechar a comanda.</p>}
-        <div className="row" style={{ marginTop: 8, alignItems: "stretch" }}>
+        <div className={`row ${menuStyles.orderActions}`}>
           {canEdit && (
             <button
               onClick={sendToKitchen}
@@ -607,23 +623,18 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
           )}
           <button
             onClick={finishOrder}
-            className="btn btn-success"
+            className={`btn btn-success ${menuStyles.closeOrder}`}
             disabled={busy || !canClose || !hasActiveItems || !paymentMethod || hasPendingKitchen}
           >
             {closingOrder ? "Fechando..." : "Fechar comanda"}
           </button>
         </div>
-      </main>
+      </WaiterShell>
       {canEdit && (
         <>
           <button
-            type="button"
-            ref={menuButton}
-            className={`btn btn-success ${menuStyles.fab}`}
-            aria-haspopup="dialog"
-            aria-controls="order-menu"
-            disabled={busy && !addingItem}
-            onClick={openItemMenu}
+            {...addButtonProps}
+            className={`btn btn-success ${menuStyles.fab}${user?.role === "GARCOM" ? ` ${menuStyles.desktopFab}` : ""}`}
           >
             <span className={menuStyles.plus} aria-hidden="true">+</span>
             Adicionar item

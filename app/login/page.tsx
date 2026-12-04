@@ -36,33 +36,39 @@ export default function LoginPage() {
 
         <form onSubmit={handleLogin} className="stack">
           <div className="field">
-            <label className="label">Código da empresa</label>
+            <label className="label" htmlFor="login-company">Código da empresa</label>
             <input
+              id="login-company"
               value={companyCode}
               onChange={(e) => setCompanyCode(e.target.value)}
               placeholder="Ex: minhaempresa"
+              autoCapitalize="none"
               className="input"
             />
           </div>
           <div className="field">
-            <label className="label">Usuário</label>
+            <label className="label" htmlFor="login-username">Usuário</label>
             <input
+              id="login-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Ex: joao"
+              autoCapitalize="none"
+              autoComplete="username"
               className="input"
             />
           </div>
           <div className="field">
-            <label className="label">PIN de acesso</label>
+            <label className="label" htmlFor="login-pin">PIN de acesso</label>
             <input
+              id="login-pin"
               type="password"
               inputMode="numeric"
+              autoComplete="current-password"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               placeholder="Digite seu PIN"
               className="input"
-              autoFocus
             />
           </div>
 

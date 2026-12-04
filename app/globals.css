@@ -18,6 +18,7 @@
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
+  --floating-nav-clearance: calc(6rem + env(safe-area-inset-bottom));
 }
 
 @theme inline {
@@ -391,6 +392,7 @@ textarea {
 .tile-link {
   display: grid;
   gap: 6px;
+  min-width: 0;
   padding: 18px 20px;
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -452,13 +454,15 @@ textarea {
 
 .login-page {
   min-height: 100vh;
+  min-height: 100svh;
   display: grid;
   place-items: center;
   padding: 32px 16px;
 }
 
 .login-card {
-  width: min(360px, 92vw);
+  width: min(360px, 100%);
+  min-width: 0;
   background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 28px;
@@ -859,6 +863,14 @@ textarea {
   }
 }
 
+@media (max-width: 900px), (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
 @media (max-width: 900px) {
   .nav {
     flex-direction: row;
@@ -872,7 +884,7 @@ textarea {
   }
 
   .grid-five {
-    grid-template-columns: repeat(3, minmax(140px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -880,6 +892,10 @@ textarea {
   .page {
     width: 100%;
     padding: 22px 14px 56px;
+  }
+
+  .login-card .stack > * {
+    animation: none;
   }
 
   .nav {
@@ -935,15 +951,16 @@ textarea {
 
   .tile-title {
     white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .grid-five {
-    grid-template-columns: repeat(2, minmax(140px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .grid-auto,
   .grid-tight {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .tile-header {
