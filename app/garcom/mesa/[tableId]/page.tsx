@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { PaymentMethod } from "@prisma/client";
 import { PaymentMethodPicker, paymentLabels } from "@/app/payment-method-picker";
@@ -41,16 +41,15 @@ type Order = {
   totalCents?: number | null;
 };
 type ItemAddition = { productId: string; qty: number; note: string | null } | { repeatItemId: string };
+type MesaPageProps = { params: Promise<{ tableId: string }> };
 
 function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { tableId: string } }) {
+function MesaPageContent({ params }: MesaPageProps) {
   const { user, getCompanyHeaders } = useAuth();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const userId = searchParams.get("userId") || user?.id;
 
   const [order, setOrder] = useState<Order | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -68,6 +67,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   const [loadingOrder, setLoadingOrder] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [cancelItemId, setCancelItemId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -93,29 +93,38 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     return (cents / 100).toFixed(2).replace(".", ",");
   }
 
-  async function loadOrder(tid: string, silent = false) {
-    if (!silent) {
-      setLoadingOrder(true);
-    }
+  async function loadOrder(tid: string) {
+    setLoadingOrder(true);
+    setOrder(null);
     setError(null);
+    setForbidden(false);
     try {
       if (!tid) throw new Error("tableId não foi fornecido");
       const res = await fetch("/api/orders/open", {
         method: "POST",
         headers: getCompanyHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ tableId: tid, userId: userId || undefined }),
+        body: JSON.stringify({ tableId: tid }),
       });
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (res.status === 403) setForbidden(true);
       if (!res.ok) throw new Error(await res.text());
       const data: Order = await res.json();
       setOrder(data);
-      setPaymentMethod((current) => current || data.paymentMethod || "");
+      setPaymentMethod(data.paymentMethod || "");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao carregar a comanda");
     } finally {
-      if (!silent) {
-        setLoadingOrder(false);
-      }
+      setLoadingOrder(false);
     }
+  }
+
+  async function reloadOrder(orderId: string) {
+    const res = await fetch(`/api/orders/${orderId}`, { cache: "no-store", headers: getCompanyHeaders() });
+    if (!res.ok) throw new Error(await res.text());
+    setOrder(await res.json());
   }
 
   async function loadProducts() {
@@ -133,8 +142,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
 
   useEffect(() => {
     const resolveParams = async () => {
-      const resolvedParams = await Promise.resolve(params);
-      const tid = resolvedParams.tableId;
+      const { tableId: tid } = await params;
       if (!tid) {
         setError("tableId não foi fornecido");
         setLoadingOrder(false);
@@ -165,7 +173,17 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
           cache: "no-store",
           headers: getCompanyHeaders(),
         });
-        if (response.ok && !canceled) {
+        if (canceled) return;
+        if (response.status === 401) {
+          router.replace("/login");
+        } else if (response.status === 403) {
+          const message = await response.text();
+          if (!canceled) {
+            setOrder(null);
+            setForbidden(true);
+            setError(message);
+          }
+        } else if (response.ok) {
           const updated: Order = await response.json();
           if (!canceled) setOrder(updated);
         }
@@ -178,7 +196,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
       canceled = true;
       clearInterval(interval);
     };
-  }, [order?.id, order?.status, busy, getCompanyHeaders]);
+  }, [order?.id, order?.status, busy, getCompanyHeaders, router]);
 
   const subtotalCents = useMemo(() => {
     if (!order) return 0;
@@ -298,10 +316,10 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
       const res = await fetch(`/api/orders/${order.id}/items`, {
         method: "DELETE",
         headers: getCompanyHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ itemId, reason: reason || null, canceledBy: userId || null }),
+        body: JSON.stringify({ itemId, reason: reason || null }),
       });
       if (!res.ok) throw new Error(await res.text());
-      if (tableId) await loadOrder(tableId, true);
+      await reloadOrder(order.id);
       closeCancelModal();
     } catch (e) {
       setCancelError(e instanceof Error ? e.message : "Erro ao cancelar item");
@@ -340,7 +358,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
       setSendingToKitchen(true);
       const res = await fetch(`/api/orders/${order.id}/kitchen`, { method: "POST", headers: getCompanyHeaders() });
       if (!res.ok) throw new Error(await res.text());
-      if (tableId) await loadOrder(tableId, true);
+      await reloadOrder(order.id);
       setToast("Pedido enviado para a cozinha!");
     } catch (e) {
       setToast(e instanceof Error ? e.message : "Erro ao enviar para a cozinha");
@@ -365,6 +383,20 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     } catch (error) {
       setCloseError(error instanceof Error ? error.message : "Erro ao fechar a comanda");
     } finally {
+      setClosingOrder(false);
+    }
+  }
+
+  async function releaseTable() {
+    if (!order || busy || !canClose || hasActiveItems) return;
+    setClosingOrder(true);
+    setCloseError(null);
+    try {
+      const res = await fetch(`/api/orders/${order.id}`, { method: "DELETE", headers: getCompanyHeaders() });
+      if (!res.ok) throw new Error(await res.text());
+      router.replace("/garcom");
+    } catch (error) {
+      setCloseError(error instanceof Error ? error.message : "Erro ao liberar a mesa");
       setClosingOrder(false);
     }
   }
@@ -396,16 +428,32 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
     );
   }
 
+  if (error && forbidden) {
+    return (
+      <WaiterShell section="order" narrow>
+        <h1 className="page-title">Mesa em atendimento</h1>
+        <div className="card card-soft">
+          <p role="alert">{error}</p>
+          <div className="row">
+            <Link href="/garcom" className="btn btn-primary">Voltar para mesas</Link>
+          </div>
+        </div>
+      </WaiterShell>
+    );
+  }
+
   if (error) {
     return (
       <WaiterShell section="order" narrow>
         <h1 className="page-title">Mesa</h1>
         <div className="card card-soft">
-          <strong>Erro</strong>
-          <div>{error}</div>
-          <button onClick={() => tableId && (loadProducts(), loadOrder(tableId))} className="btn btn-ghost">
-            Tentar novamente
-          </button>
+          <p role="alert">{error}</p>
+          <div className="row">
+            <Link href="/garcom" className="btn btn-ghost">Voltar para mesas</Link>
+            <button onClick={() => tableId && (loadProducts(), loadOrder(tableId))} className="btn btn-ghost">
+              Tentar novamente
+            </button>
+          </div>
         </div>
       </WaiterShell>
     );
@@ -621,13 +669,19 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
               {requestingCheckout ? "Enviando..." : "Enviar para caixa"}
             </button>
           )}
-          <button
-            onClick={finishOrder}
-            className={`btn btn-success ${menuStyles.closeOrder}`}
-            disabled={busy || !canClose || !hasActiveItems || !paymentMethod || hasPendingKitchen}
-          >
-            {closingOrder ? "Fechando..." : "Fechar comanda"}
-          </button>
+          {canClose && !hasActiveItems ? (
+            <button onClick={releaseTable} className={`btn btn-success ${menuStyles.closeOrder}`} disabled={busy}>
+              {closingOrder ? "Liberando..." : "Liberar mesa"}
+            </button>
+          ) : (
+            <button
+              onClick={finishOrder}
+              className={`btn btn-success ${menuStyles.closeOrder}`}
+              disabled={busy || !canClose || !paymentMethod || hasPendingKitchen}
+            >
+              {closingOrder ? "Fechando..." : "Fechar comanda"}
+            </button>
+          )}
         </div>
       </WaiterShell>
       {canEdit && (
@@ -759,7 +813,7 @@ function MesaPageContent({ params }: { params: Promise<{ tableId: string }> | { 
   );
 }
 
-export default function MesaPage({ params }: { params: Promise<{ tableId: string }> | { tableId: string } }) {
+export default function MesaPage({ params }: MesaPageProps) {
   return (
     <ProtectedRoute requiredRoles={["GARCOM", "ADMIN"]}>
       <MesaPageContent params={params} />

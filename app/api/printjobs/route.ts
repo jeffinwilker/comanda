@@ -1,15 +1,11 @@
 import { Prisma } from "@prisma/client";
+import type { NextRequest } from "next/server";
 import { closeOrder, CloseOrderError } from "@/lib/close-order";
-import { getTenantContext } from "@/lib/tenant";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function GET(req: Request) {
-  const ctx = await getTenantContext(req);
-  if (!ctx) {
-    return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+export async function GET(req: NextRequest) {
+  const ctx = await getAuthenticatedTenant(req, ["CAIXA", "ADMIN"]);
+  if (ctx instanceof Response) return ctx;
 
   const { searchParams } = new URL(req.url);
   const status = (searchParams.get("status") || "PENDING").toUpperCase();
@@ -32,17 +28,12 @@ export async function GET(req: Request) {
     orderBy: { createdAt: "desc" },
   });
 
-  return Response.json(jobs);
+  return Response.json(jobs, { headers: { "Cache-Control": "private, no-store" } });
 }
 
-export async function POST(req: Request) {
-  const ctx = await getTenantContext(req);
-  if (!ctx) {
-    return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+export async function POST(req: NextRequest) {
+  const ctx = await getAuthenticatedTenant(req, ["CAIXA", "ADMIN"]);
+  if (ctx instanceof Response) return ctx;
 
   const body = await req.json();
   const orderId = String(body?.orderId || "").trim();
@@ -54,7 +45,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { closed, printJob } = await ctx.tenant.$transaction((tx) => closeOrder(tx, orderId));
+    const { closed, printJob } = await ctx.tenant.$transaction((tx) => closeOrder(tx, orderId, ctx.user));
     return Response.json({ closed, printJob });
   } catch (error) {
     if (error instanceof CloseOrderError) {

@@ -1,32 +1,28 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["COZINHA", "ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const orders = await ctx.tenant.order.findMany({
       where: {
         status: {
-          in: ["OPEN", "SENT_TO_KITCHEN", "READY"],
+          in: ["SENT_TO_KITCHEN", "READY"],
         },
       },
       include: {
         table: true,
         items: {
-          where: { canceledAt: null },
+          where: { canceledAt: null, sentToKitchenAt: { not: null } },
           include: { product: true },
         },
       },
       orderBy: { createdAt: "asc" },
     });
 
-    return Response.json(orders);
+    return Response.json(orders, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error: any) {
     console.error("Erro em GET /api/orders/kitchen:", error);
     return new Response(JSON.stringify({ error: "Erro ao carregar pedidos" }), {

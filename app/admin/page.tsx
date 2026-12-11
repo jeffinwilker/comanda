@@ -1,7 +1,8 @@
 ﻿"use client";
 import { ProtectedRoute } from "@/app/protected-route";
 import { getMonthRange, getPresetRange, type DateRange } from "@/lib/date-range";
-import { useState, useEffect } from "react";
+import Link from "next/link";
+import { useState, useEffect, useRef } from "react";
 import { AdminShell, type AdminSection } from "./admin-shell";
 import styles from "./admin.module.css";
 import {
@@ -875,6 +876,8 @@ function ProductsSection() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [categories, setCategories] = useState<any[]>([]);
+  const [saving, setSaving] = useState(false);
+  const savingProduct = useRef(false);
 
   const loadProducts = async () => {
     setLoading(true);
@@ -918,18 +921,21 @@ function ProductsSection() {
       body: data,
     });
     if (!res.ok) {
-      throw new Error(await res.text());
+      throw new Error(res.status === 413 ? "Imagem muito grande (máx. 5MB)." : await res.text());
     }
     const payload = await res.json();
     return String(payload.url || "");
   }
 
   const handleSave = async () => {
+    if (savingProduct.current) return;
     if (!formData.name || formData.priceCents <= 0) {
       alert("Preencha todos os campos corretamente");
       return;
     }
 
+    savingProduct.current = true;
+    setSaving(true);
     try {
       const method = editingId ? "PATCH" : "POST";
       const url = editingId ? `/api/products/${editingId}` : "/api/products";
@@ -963,23 +969,28 @@ function ProductsSection() {
       await loadProducts();
     } catch (e) {
       console.error(e);
-      alert("Erro ao salvar produto");
+      alert(e instanceof Error && e.message ? e.message : "Erro ao salvar produto");
+    } finally {
+      savingProduct.current = false;
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Tem certeza?")) return;
+  const handleDelete = async ({ id, name, code }: { id: string; name: string; code?: string | null }) => {
+    const label = code ? `${name} (código ${code})` : name;
+    if (!confirm(`Remover ${label} do cardápio?`)) return;
 
     try {
       const res = await authFetch(`/api/products/${id}`, { method: "DELETE" });
       if (res.ok) {
-        await loadProducts();
+        setProducts((current) => current.filter((product) => product.id !== id));
       } else {
-        alert("Erro ao deletar produto");
+        const body = await res.json().catch(() => null);
+        alert(body?.error || (res.status === 401 ? "Entre novamente para excluir produtos." : "Erro ao excluir produto"));
       }
     } catch (e) {
       console.error(e);
-      alert("Erro ao deletar produto");
+      alert("Erro ao excluir produto");
     }
   };
 
@@ -1044,7 +1055,7 @@ function ProductsSection() {
             <label className="label">Upload de imagem</label>
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={(e) => setImageFile(e.target.files?.[0] || null)}
               className="input"
             />
@@ -1085,8 +1096,8 @@ function ProductsSection() {
             </div>
           </div>
           <div className="row">
-            <button onClick={handleSave} className="btn btn-primary">
-              Salvar
+            <button onClick={handleSave} className="btn btn-primary" disabled={saving}>
+              {saving ? "Salvando..." : "Salvar"}
             </button>
             <button onClick={() => setShowForm(false)} className="btn btn-ghost">
               Cancelar
@@ -1139,7 +1150,7 @@ function ProductsSection() {
                   <label className="label">Upload de imagem</label>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     onChange={(e) => setImageFile(e.target.files?.[0] || null)}
                     className="input"
                   />
@@ -1179,8 +1190,8 @@ function ProductsSection() {
                   </div>
                 </div>
                 <div className="row">
-                  <button onClick={handleSave} className="btn btn-primary">
-                    Salvar
+                  <button onClick={handleSave} className="btn btn-primary" disabled={saving}>
+                    {saving ? "Salvando..." : "Salvar"}
                   </button>
                   <button
                     onClick={() => {
@@ -1230,8 +1241,8 @@ function ProductsSection() {
                   >
                     Editar
                   </button>
-                  <button onClick={() => handleDelete(p.id)} className="btn btn-danger">
-                    Deletar
+                  <button onClick={() => handleDelete(p)} className="btn btn-danger">
+                    Excluir
                   </button>
                 </div>
               </div>
@@ -1470,7 +1481,7 @@ function CompanySettingsSection() {
         body: form,
       });
       if (!res.ok) {
-        alert(await res.text());
+        alert(res.status === 413 ? "Imagem muito grande (máx. 5MB)." : await res.text());
         return;
       }
       const data = await res.json();
@@ -1571,7 +1582,7 @@ function CompanySettingsSection() {
             <div className="row">
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={(e) => handleUpload(e.target.files?.[0] || null)}
               />
               {formData.logoUrl ? (
@@ -1667,15 +1678,18 @@ function TablesSection() {
           <h2 className="page-title">Mesas</h2>
           <p className="page-subtitle">Gerencie as mesas ativas.</p>
         </div>
-        <button
-          onClick={() => {
-            setShowForm(!showForm);
-            setFormData({ name: "" });
-          }}
-          className="btn btn-success"
-        >
-          Nova mesa
-        </button>
+        <div className="row">
+          <Link href="/garcom" className="btn btn-secondary">Acessar comandas</Link>
+          <button
+            onClick={() => {
+              setShowForm(!showForm);
+              setFormData({ name: "" });
+            }}
+            className="btn btn-success"
+          >
+            Nova mesa
+          </button>
+        </div>
       </div>
 
       {showForm && (

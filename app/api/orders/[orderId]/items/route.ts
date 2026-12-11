@@ -1,10 +1,12 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { canAccessOrder, orderAccessDenied } from "@/lib/order-access";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
 const editableStatuses = ["OPEN", "SENT_TO_KITCHEN", "READY"];
 
-export async function POST(req: Request, { params }: { params: Promise<{ orderId: string }> }) {
-  const ctx = await getTenantContext(req);
-  if (!ctx) return new Response("Empresa nao definida", { status: 400 });
+export async function POST(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
+  const ctx = await getAuthenticatedTenant(req, ["GARCOM", "ADMIN"]);
+  if (ctx instanceof Response) return ctx;
 
   const { orderId } = await params;
   const { productId, qty, note, repeatItemId } = (await req.json().catch(() => null)) ?? {};
@@ -23,6 +25,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
 
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (!order) return new Response("Pedido nao encontrado", { status: 400 });
+    if (!canAccessOrder(ctx.user, order)) return orderAccessDenied();
     if (!editableStatuses.includes(order.status)) {
       return new Response("Pedido nao esta aberto para alteracoes", { status: 400 });
     }
@@ -92,18 +95,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
 
 }
 
-export async function DELETE(req: Request, { params }: { params: Promise<{ orderId: string }> }) {
-  const ctx = await getTenantContext(req);
-  if (!ctx) return new Response("Empresa nao definida", { status: 400 });
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
+  const ctx = await getAuthenticatedTenant(req, ["GARCOM", "ADMIN", "COZINHA"]);
+  if (ctx instanceof Response) return ctx;
 
   const { orderId } = await params;
-  const { itemId, reason, canceledBy } = await req.json();
+  const { itemId, reason } = (await req.json().catch(() => null)) ?? {};
+  const isKitchen = ctx.user.role === "COZINHA";
 
   return ctx.tenant.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
 
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (!order) return new Response("Pedido nao encontrado", { status: 400 });
+    if (!canAccessOrder(ctx.user, order) && !isKitchen) return orderAccessDenied();
     if (!editableStatuses.includes(order.status)) {
       return new Response("Pedido nao esta aberto", { status: 400 });
     }
@@ -111,6 +116,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ order
     const item = await tx.orderItem.findUnique({ where: { id: String(itemId) } });
     if (!item || item.orderId !== orderId) {
       return new Response("Item nao encontrado", { status: 404 });
+    }
+    if (isKitchen && !item.sentToKitchenAt) {
+      return new Response("Este item ainda não foi enviado para a cozinha.", { status: 403 });
     }
     if (item.canceledAt) {
       return new Response("Item ja foi cancelado", { status: 400 });
@@ -124,7 +132,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ order
       data: {
         canceledAt: new Date(),
         canceledReason: reason ? String(reason).slice(0, 280) : null,
-        canceledBy: canceledBy ? String(canceledBy).slice(0, 120) : null,
+        canceledBy: isKitchen ? "COZINHA" : ctx.user.id,
       },
     });
     return new Response(null, { status: 204 });

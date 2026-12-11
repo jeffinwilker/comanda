@@ -1,9 +1,10 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ orderId: string }> }) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) return new Response("Empresa nao definida", { status: 400 });
+    const ctx = await getAuthenticatedTenant(req, ["CAIXA", "ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const { orderId } = await params;
     const { paymentMethod } = await req.json();
@@ -14,6 +15,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ orderI
 
     const order = await ctx.tenant.order.findUnique({ where: { id: orderId } });
     if (!order) return new Response("Pedido nao encontrado", { status: 400 });
+    if (ctx.user.role === "CAIXA" && !["WAITING_PAYMENT", "CLOSED"].includes(order.status)) {
+      return new Response("A comanda ainda não está no caixa.", { status: 403 });
+    }
 
     const updated = await ctx.tenant.order.update({
       where: { id: orderId },

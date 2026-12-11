@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type SuperAdminUser = { id: string; name: string; username: string };
@@ -15,15 +15,6 @@ function getStoredAdmin() {
     localStorage.removeItem("super_admin");
     return null;
   }
-}
-
-function buildAdminHeaders(extra: HeadersInit = {}) {
-  const headers = new Headers(extra);
-  const admin = getStoredAdmin();
-  if (admin?.id) {
-    headers.set("x-super-admin-id", admin.id);
-  }
-  return headers;
 }
 
 export default function SuperAdminPage() {
@@ -56,11 +47,14 @@ export default function SuperAdminPage() {
     setAdmin(stored);
   }, [router]);
 
-  const loadCompanies = async () => {
+  const loadCompanies = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/companies", { headers: buildAdminHeaders() });
-      if (res.ok) {
+      const res = await fetch("/api/companies", { cache: "no-store" });
+      if (res.status === 401) {
+        localStorage.removeItem("super_admin");
+        router.replace("/super-admin/login");
+      } else if (res.ok) {
         setCompanies(await res.json());
       }
     } catch (error) {
@@ -68,13 +62,13 @@ export default function SuperAdminPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
 
   useEffect(() => {
     if (admin) {
       loadCompanies();
     }
-  }, [admin]);
+  }, [admin, loadCompanies]);
 
   const normalizeCode = (value: string) => value.trim().toLowerCase();
 
@@ -91,7 +85,7 @@ export default function SuperAdminPage() {
     try {
       const res = await fetch("/api/companies", {
         method: "POST",
-        headers: buildAdminHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
           code,
@@ -126,7 +120,7 @@ export default function SuperAdminPage() {
     try {
       const res = await fetch(`/api/companies/${companyId}`, {
         method: "PATCH",
-        headers: buildAdminHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, code, dbName: dbName || undefined, isActive: data.isActive }),
       });
       if (!res.ok) {
@@ -147,7 +141,7 @@ export default function SuperAdminPage() {
     try {
       const res = await fetch(`/api/companies/${companyId}/provision`, {
         method: "POST",
-        headers: buildAdminHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           adminUsername: adminUsername.trim() || undefined,
           adminPin: adminPin.trim() || undefined,
@@ -164,7 +158,8 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await fetch("/api/super-admin/logout", { method: "POST", keepalive: true }).catch(() => undefined);
     localStorage.removeItem("super_admin");
     router.push("/super-admin/login");
   };
@@ -173,15 +168,13 @@ export default function SuperAdminPage() {
     try {
       const res = await fetch("/api/super-admin/impersonate", {
         method: "POST",
-        headers: buildAdminHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ companyId }),
       });
       if (!res.ok) {
         setNotice({ type: "error", message: await res.text() });
         return;
       }
-      const user = await res.json();
-      localStorage.setItem("auth_user", JSON.stringify(user));
       window.open("/dashboard", "_blank", "noopener,noreferrer");
     } catch (error) {
       console.error(error);
@@ -446,7 +439,7 @@ export default function SuperAdminPage() {
                         try {
                           const res = await fetch(`/api/companies/${company.id}`, {
                             method: "PATCH",
-                            headers: buildAdminHeaders({ "Content-Type": "application/json" }),
+                            headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ isActive: !company.isActive }),
                           });
                           if (res.ok) {

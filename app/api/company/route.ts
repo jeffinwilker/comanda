@@ -1,15 +1,11 @@
 import { masterPrisma } from "@/lib/prisma";
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     let company = await ctx.tenant.company.findUnique({ where: { id: ctx.company.id } });
     if (!company) {
@@ -38,15 +34,10 @@ export async function GET(req: Request) {
   }
 }
 
-export async function PATCH(req: Request) {
+export async function PATCH(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const body = await req.json();
     const name = body?.name !== undefined ? String(body.name).trim() : undefined;

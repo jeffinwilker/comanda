@@ -1,17 +1,22 @@
 import { Prisma } from "@prisma/client";
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { canAccessOrder, orderAccessDenied } from "@/lib/order-access";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
 function calcTotals(subtotalCents: number, serviceEnabled: boolean, serviceRateBps: number) {
   const serviceCents = serviceEnabled ? Math.round(subtotalCents * (serviceRateBps / 10000)) : 0;
   return { serviceCents, totalCents: subtotalCents + serviceCents };
 }
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ orderId: string }> }) {
-  const ctx = await getTenantContext(req);
-  if (!ctx) return new Response("Empresa nao definida", { status: 400 });
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
+  const ctx = await getAuthenticatedTenant(req);
+  if (ctx instanceof Response) return ctx;
 
   const { orderId } = await params;
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || (body.enabled === undefined && !body.status)) {
+    return new Response("Informe a alteração da comanda.", { status: 400 });
+  }
 
   return ctx.tenant.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
@@ -21,6 +26,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ orderI
       include: { items: { include: { product: true } } },
     });
     if (!order) return new Response("Pedido nao encontrado", { status: 400 });
+
+    const canMarkReady = ctx.user.role === "COZINHA" && body.status === "READY" && body.enabled === undefined
+      && ["SENT_TO_KITCHEN", "READY"].includes(order.status);
+    const canUpdateService = ctx.user.role === "CAIXA" && !body.status && ["WAITING_PAYMENT", "CLOSED"].includes(order.status);
+    if (!canAccessOrder(ctx.user, order) && !canMarkReady && !canUpdateService) return orderAccessDenied();
 
     const updateData: Prisma.OrderUpdateInput = {};
 

@@ -2,6 +2,8 @@ import { execSync } from "child_process";
 import { getTenantDbUrl, getTenantPrisma, masterPrisma, createTenantDatabase } from "@/lib/prisma";
 
 export async function POST() {
+  if (process.env.NODE_ENV === "production") return new Response(null, { status: 404 });
+
   try {
     const superAdminUsername = String(process.env.SUPER_ADMIN_USERNAME || "comanda").trim().toLowerCase();
     const superAdminPin = String(process.env.SUPER_ADMIN_PIN || "016220").trim();

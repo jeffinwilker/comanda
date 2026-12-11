@@ -1,4 +1,6 @@
 import { masterPrisma } from "@/lib/prisma";
+import { setSession } from "@/lib/session";
+import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
   try {
@@ -21,7 +23,9 @@ export async function POST(req: Request) {
       });
     }
 
-    return Response.json({ id: admin.id, name: admin.name, username: admin.username });
+    const response = NextResponse.json({ id: admin.id, name: admin.name, username: admin.username });
+    setSession(response, "comanda_super_admin_session", { userId: admin.id });
+    return response;
   } catch (error: any) {
     console.error("Erro em POST /api/super-admin/login:", error);
     return new Response(JSON.stringify({ error: "Erro ao autenticar super admin" }), {

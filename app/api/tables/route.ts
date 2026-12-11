@@ -1,59 +1,39 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { activeOrderWhere, canAccessOrder } from "@/lib/order-access";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["GARCOM", "ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const tables = await ctx.tenant.table.findMany({
-      where: { isActive: true },
+      where: { companyId: ctx.company.id, isActive: true },
       orderBy: { name: "asc" },
       include: {
         orders: {
-          where: {
-            status: { in: ["OPEN", "SENT_TO_KITCHEN", "READY", "WAITING_PAYMENT"] },
-            closedAt: null,
-          },
-          include: {
-            items: true,
-          },
-          orderBy: { createdAt: "desc" },
-          take: 5,
+          where: activeOrderWhere,
+          select: { status: true, userId: true },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 1,
         },
       },
     });
-    const payload = tables.map((table) => {
-      const activeOrder =
-        table.orders.find((order) => order.status === "WAITING_PAYMENT") ||
-        table.orders.find((order) => {
-          if (order.status === "OPEN") {
-            return order.items.some((item) => !item.canceledAt);
-          }
-          if (order.status === "READY") {
-            return order.items.some((item) => item.preparedAt && !item.canceledAt);
-          }
-          if (order.status === "SENT_TO_KITCHEN") {
-            return order.items.some((item) => item.sentToKitchenAt && !item.preparedAt && !item.canceledAt);
-          }
-          return false;
-        }) ||
-        null;
-      return {
+    // Uma mesa ocupada só aparece para quem abriu a comanda; o admin vê todas.
+    const payload = tables.flatMap((table) => {
+      const [activeOrder] = table.orders;
+      if (activeOrder && !canAccessOrder(ctx.user, activeOrder)) return [];
+      return [{
         id: table.id,
         name: table.name,
         isActive: table.isActive,
-        activeOrder,
-      };
+        activeOrder: activeOrder ? { status: activeOrder.status } : null,
+      }];
     });
-    return Response.json(payload);
+    return Response.json(payload, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Erro em GET /api/tables:", error);
     return new Response(JSON.stringify({ error: "Erro ao carregar tabelas" }), {
@@ -63,15 +43,10 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const body = await req.json();
     const name = String(body?.name || "").trim();

@@ -15,8 +15,13 @@ server {
         return 404;
     }
 
+    # Arquivos enviados nunca executam script, mesmo os antigos com outra extensao.
+    # Este bloco define add_header proprio: headers globais (ex.: HSTS) adicionados
+    # no server/http NAO sao herdados aqui e precisam ser repetidos.
     location /uploads/ {
         alias /var/www/comanda/public/uploads/;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" always;
     }
 
     location / {

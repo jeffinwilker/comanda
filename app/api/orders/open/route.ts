@@ -1,65 +1,35 @@
+import type { NextRequest } from "next/server";
 import { generateUniqueCode } from "@/lib/codes";
-import { getTenantContext } from "@/lib/tenant";
+import { activeOrderWhere, canAccessOrder } from "@/lib/order-access";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["GARCOM", "ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
-    const body = await req.json();
-    const { tableId, userId } = body;
-
+    const { tableId } = (await req.json().catch(() => null)) ?? {};
     if (!tableId || typeof tableId !== "string" || tableId.trim() === "") {
-      return new Response(JSON.stringify({ error: "tableId obrigatorio" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
+      return new Response("Informe a mesa.", { status: 400 });
     }
 
     return await ctx.tenant.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Table" WHERE "id" = ${tableId} FOR UPDATE`;
 
-      const table = await tx.table.findFirst({ where: { id: tableId, isActive: true } });
+      const table = await tx.table.findFirst({ where: { id: tableId, companyId: ctx.company.id, isActive: true } });
       if (!table) {
-        return new Response(JSON.stringify({ error: "Mesa nao encontrada" }), {
-          status: 404,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-
-      if (userId) {
-        const user = await tx.user.findFirst({ where: { id: userId, isActive: true } });
-        if (!user) {
-          return new Response(JSON.stringify({ error: "Usuario nao encontrado" }), {
-            status: 404,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
+        return new Response("Mesa não encontrada.", { status: 404 });
       }
 
       const existing = await tx.order.findFirst({
-        where: {
-          tableId,
-          status: { in: ["OPEN", "SENT_TO_KITCHEN", "READY", "WAITING_PAYMENT"] },
-          closedAt: null,
-        },
+        where: { tableId, ...activeOrderWhere },
         include: { table: true, items: { include: { product: true }, orderBy: { createdAt: "asc" } } },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
 
       if (existing) {
-        if (userId && !existing.userId) {
-          const updated = await tx.order.update({
-            where: { id: existing.id },
-            data: { userId },
-            include: { table: true, items: { include: { product: true } } },
-          });
-          return Response.json(updated);
+        if (!canAccessOrder(ctx.user, existing)) {
+          return new Response("Esta mesa já está em atendimento por outro garçom.", { status: 403 });
         }
         return Response.json(existing);
       }
@@ -70,7 +40,7 @@ export async function POST(req: Request) {
           tableId,
           companyId: ctx.company.id,
           code,
-          userId: userId || null,
+          userId: ctx.user.id,
           status: "OPEN",
           serviceEnabled: true,
           serviceRateBps: 1000,
@@ -83,9 +53,6 @@ export async function POST(req: Request) {
 
   } catch (error) {
     console.error("Erro em POST /api/orders/open:", error);
-    return new Response(JSON.stringify({ error: "Erro ao processar pedido" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    return new Response("Erro ao abrir comanda.", { status: 500 });
   }
 }

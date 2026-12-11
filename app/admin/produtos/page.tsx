@@ -57,7 +57,7 @@ function AdminProdutosContent() {
           body: data,
         });
         if (!uploadRes.ok) {
-          alert(await uploadRes.text());
+          alert(uploadRes.status === 413 ? "Imagem muito grande (máx. 5MB)." : await uploadRes.text());
           return;
         }
         const payload = await uploadRes.json();
@@ -129,7 +129,7 @@ function AdminProdutosContent() {
             <label className="label">Upload de imagem</label>
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={(e) => setImageFile(e.target.files?.[0] || null)}
               className="input"
             />

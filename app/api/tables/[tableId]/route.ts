@@ -1,10 +1,10 @@
-import { getTenantContext } from "@/lib/tenant";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ tableId: string }> }) {
   try {
-    const ctx = await getTenantContext(request);
-    if (!ctx) return NextResponse.json({ error: "Empresa nao definida" }, { status: 400 });
+    const ctx = await getAuthenticatedTenant(request, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const { tableId } = await params;
     const body = await request.json();
@@ -33,8 +33,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ tableId: string }> }) {
   try {
-    const ctx = await getTenantContext(request);
-    if (!ctx) return NextResponse.json({ error: "Empresa nao definida" }, { status: 400 });
+    const ctx = await getAuthenticatedTenant(request, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const { tableId } = await params;
 

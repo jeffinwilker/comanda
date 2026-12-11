@@ -1,8 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getPresetRange, parseDateInput, type DateRange } from "@/lib/date-range";
-import { getTenantContextById } from "@/lib/tenant";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 import type { WaiterRevenue } from "@/lib/waiter-revenue";
-import { readWaiterSession } from "@/lib/waiter-session";
 
 type PeriodInput = { period?: unknown; startDate?: unknown; endDate?: unknown };
 
@@ -19,9 +18,9 @@ function resolveRange(input: PeriodInput | null): DateRange | null {
 // POST keeps this personal summary outside the PWA's offline GET cache.
 export async function POST(request: NextRequest) {
   try {
-    const session = readWaiterSession(request);
-    if (!session) {
-      return Response.json({ error: "Entre novamente para consultar seu faturamento." }, { status: 401 });
+    const ctx = await getAuthenticatedTenant(request, ["GARCOM"]);
+    if (ctx instanceof Response) {
+      return Response.json({ error: await ctx.text() }, { status: ctx.status });
     }
 
     const range = resolveRange(await request.json().catch(() => null));
@@ -33,19 +32,10 @@ export async function POST(request: NextRequest) {
     end.setDate(end.getDate() + 1);
     end.setHours(0, 0, 0, 0);
 
-    const ctx = await getTenantContextById(session.companyId);
-    const waiter = await ctx?.tenant.user.findFirst({
-      where: { id: session.userId, companyId: session.companyId, role: "GARCOM", isActive: true },
-      select: { id: true },
-    });
-    if (!ctx || !waiter) {
-      return Response.json({ error: "O resumo está disponível para garçons ativos." }, { status: 403 });
-    }
-
     const totals = await ctx.tenant.order.aggregate({
       where: {
-        companyId: session.companyId,
-        userId: waiter.id,
+        companyId: ctx.company.id,
+        userId: ctx.user.id,
         status: "CLOSED",
         closedAt: { gte: start, lt: end },
       },

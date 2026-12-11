@@ -1,11 +1,12 @@
 import { PaymentMethod } from "@prisma/client";
+import type { NextRequest } from "next/server";
 import { closeOrder, CloseOrderError } from "@/lib/close-order";
-import { getTenantContext } from "@/lib/tenant";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function POST(req: Request, { params }: { params: Promise<{ orderId: string }> }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) return new Response("Empresa não definida", { status: 400 });
+    const ctx = await getAuthenticatedTenant(req, ["GARCOM", "ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const { orderId } = await params;
     const content = await req.text();
@@ -20,7 +21,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
     }
 
     const { closed, printJob } = await ctx.tenant.$transaction((tx) =>
-      closeOrder(tx, orderId, paymentMethod as PaymentMethod | undefined)
+      closeOrder(tx, orderId, ctx.user, paymentMethod as PaymentMethod | undefined)
     );
     return Response.json({ closed, printJob });
   } catch (error) {

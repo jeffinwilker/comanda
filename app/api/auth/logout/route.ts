@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { clearWaiterSession } from "@/lib/waiter-session";
+import { clearSession } from "@/lib/session";
 
 export function POST() {
   const response = new NextResponse(null, { status: 204 });
-  clearWaiterSession(response);
+  clearSession(response, "comanda_session");
   return response;
 }

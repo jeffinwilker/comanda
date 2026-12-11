@@ -1,14 +1,10 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return new Response(JSON.stringify({ error: "Empresa nao definida" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const { searchParams } = new URL(req.url);
     const month = searchParams.get("month");

@@ -86,7 +86,7 @@ function CozinhaPageContent() {
       const res = await fetch(`/api/orders/${cancelTarget.orderId}/items`, {
         method: "DELETE",
         headers: getCompanyHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ itemId: cancelTarget.itemId, reason, canceledBy: "COZINHA" }),
+        body: JSON.stringify({ itemId: cancelTarget.itemId, reason }),
       });
       if (!res.ok) throw new Error(await res.text());
       await loadOrders();

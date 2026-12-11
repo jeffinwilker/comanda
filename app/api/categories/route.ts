@@ -1,4 +1,5 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { getAuthenticatedTenant, getTenantContext } from "@/lib/tenant";
 
 export async function GET(req: Request) {
   try {
@@ -19,10 +20,10 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) return new Response("Empresa nao definida", { status: 400 });
+    const ctx = await getAuthenticatedTenant(req, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const body = await req.json();
     const name = String(body?.name || "").trim();

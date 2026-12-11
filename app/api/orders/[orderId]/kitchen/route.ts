@@ -1,8 +1,10 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { canAccessOrder, orderAccessDenied } from "@/lib/order-access";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function POST(req: Request, { params }: { params: Promise<{ orderId: string }> }) {
-  const ctx = await getTenantContext(req);
-  if (!ctx) return new Response("Empresa nao definida", { status: 400 });
+export async function POST(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
+  const ctx = await getAuthenticatedTenant(req, ["GARCOM", "ADMIN"]);
+  if (ctx instanceof Response) return ctx;
 
   const { orderId } = await params;
 
@@ -16,6 +18,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ orderId
     if (!order) {
       return new Response("Pedido nao encontrado", { status: 404 });
     }
+    if (!canAccessOrder(ctx.user, order)) return orderAccessDenied();
 
     if (!["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status)) {
       return new Response("Pedido nao pode ser enviado para a cozinha", { status: 400 });

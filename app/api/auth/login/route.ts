@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTenantContextByCode } from "@/lib/tenant";
-import { clearWaiterSession, setWaiterSession } from "@/lib/waiter-session";
+import { setSession } from "@/lib/session";
 
 export async function POST(req: Request) {
   try {
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     const { company, tenant } = tenantCtx;
 
     const user = await tenant.user.findFirst({
-      where: { pin, username: String(username).trim().toLowerCase(), isActive: true },
+      where: { pin, username: username.trim().toLowerCase(), companyId: company.id, isActive: true },
     });
 
     if (!user) {
@@ -56,11 +56,7 @@ export async function POST(req: Request) {
       companyName: company.name,
     });
 
-    if (user.role === "GARCOM") {
-      setWaiterSession(response, { userId: user.id, companyId: company.id });
-    } else {
-      clearWaiterSession(response);
-    }
+    setSession(response, "comanda_session", { userId: user.id, companyId: company.id });
     return response;
   } catch (error) {
     console.error("Erro em POST /api/auth/login:", error);

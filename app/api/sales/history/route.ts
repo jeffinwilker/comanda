@@ -1,11 +1,10 @@
-import { getTenantContext } from "@/lib/tenant";
+import type { NextRequest } from "next/server";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) {
-      return Response.json({ error: "Empresa nao definida" }, { status: 400 });
-    }
+    const ctx = await getAuthenticatedTenant(req, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const { searchParams } = new URL(req.url);
     const startDate = searchParams.get("startDate");
@@ -37,7 +36,7 @@ export async function GET(req: Request) {
       where: whereCondition,
       include: {
         table: true,
-        user: true,
+        user: { select: { id: true, name: true } },
         items: {
           include: {
             product: { select: { id: true, name: true, code: true, priceCents: true } },

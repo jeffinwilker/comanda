@@ -1,4 +1,5 @@
 import { PaymentMethod, Prisma } from "@prisma/client";
+import { canAccessOrder, orderAccessMessage, type OrderActor } from "@/lib/order-access";
 
 export class CloseOrderError extends Error {
   constructor(message: string, public readonly status = 400) {
@@ -9,6 +10,7 @@ export class CloseOrderError extends Error {
 export async function closeOrder(
   tx: Prisma.TransactionClient,
   orderId: string,
+  actor: OrderActor,
   paymentMethod?: PaymentMethod
 ) {
   // Serialize payment attempts so retries cannot deduct stock twice.
@@ -20,6 +22,10 @@ export async function closeOrder(
   });
 
   if (!order) throw new CloseOrderError("Comanda não encontrada", 404);
+  const atCashier = actor.role === "CAIXA" && ["WAITING_PAYMENT", "CLOSED"].includes(order.status);
+  if (!canAccessOrder(actor, order) && !atCashier) {
+    throw new CloseOrderError(orderAccessMessage, 403);
+  }
   if (order.status === "CANCELED") {
     throw new CloseOrderError("Esta comanda foi cancelada", 409);
   }

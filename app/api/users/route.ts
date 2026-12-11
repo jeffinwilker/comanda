@@ -1,26 +1,26 @@
-import { getTenantContext } from "@/lib/tenant";
-import { NextResponse } from "next/server";
+import { getAuthenticatedTenant } from "@/lib/tenant";
+import { NextResponse, type NextRequest } from "next/server";
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) return NextResponse.json({ error: "Empresa nao definida" }, { status: 400 });
+    const ctx = await getAuthenticatedTenant(req, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const users = await ctx.tenant.user.findMany({
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(users);
+    return NextResponse.json(users, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error: any) {
     console.error("Erro em GET /api/users:", error);
     return NextResponse.json({ error: "Erro ao carregar usuarios" }, { status: 500 });
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const ctx = await getTenantContext(request);
-    if (!ctx) return NextResponse.json({ error: "Empresa nao definida" }, { status: 400 });
+    const ctx = await getAuthenticatedTenant(request, ["ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const body = await request.json();
     const name = String(body?.name || "").trim();

@@ -1,10 +1,12 @@
+import type { NextRequest } from "next/server";
 import { closeOrder, CloseOrderError } from "@/lib/close-order";
-import { getTenantContext } from "@/lib/tenant";
+import { activeOrderWhere } from "@/lib/order-access";
+import { getAuthenticatedTenant } from "@/lib/tenant";
 
-export async function POST(req: Request, { params }: { params: Promise<{ printJobId: string }> }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ printJobId: string }> }) {
   try {
-    const ctx = await getTenantContext(req);
-    if (!ctx) return new Response("Empresa nao definida", { status: 400 });
+    const ctx = await getAuthenticatedTenant(req, ["CAIXA", "ADMIN"]);
+    if (ctx instanceof Response) return ctx;
 
     const { printJobId } = await params;
 
@@ -17,13 +19,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ printJo
         throw new CloseOrderError("Cupom não encontrado", 404);
       }
 
-      const { closed, closedNow } = await closeOrder(tx, printJob.orderId);
+      const { closed, closedNow } = await closeOrder(tx, printJob.orderId, ctx.user);
       if (closedNow) {
         await tx.order.updateMany({
           where: {
             tableId: closed.tableId,
-            status: { in: ["OPEN", "SENT_TO_KITCHEN", "READY", "WAITING_PAYMENT"] },
-            closedAt: null,
+            ...activeOrderWhere,
             id: { not: printJob.orderId },
           },
           data: { status: "CANCELED", closedAt: new Date() },

@@ -1,8 +1,9 @@
 import { execSync } from "child_process";
+import type { NextRequest } from "next/server";
 import { createTenantDatabase, getTenantDbUrl, getTenantPrisma, masterPrisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/super-admin";
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
     const admin = await requireSuperAdmin(req);
     if (!admin) {
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
     const admin = await requireSuperAdmin(req);
     if (!admin) {
